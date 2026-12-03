@@ -1,0 +1,79 @@
+name: Security and link checks
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: security-links-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan Git history for secrets (Gitleaks)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Do not publish secret values, even in logs or artifacts.
+          out="$(mktemp -d)"
+          trap 'rm -rf "$out"' EXIT
+          chmod 777 "$out"
+          docker pull ghcr.io/gitleaks/gitleaks:v8.30.0 >/dev/null
+          set +e
+          docker run --rm --network none -v "$GITHUB_WORKSPACE:/repo:ro" -v "$out:/out" -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo ghcr.io/gitleaks/gitleaks:v8.30.0 git --redact=100 --no-banner --exit-code 23 --log-opts=--all --report-format json --report-path /out/report.json /repo > "$out/scan.log" 2>&1
+          status=$?
+          set -e
+          if [ "$status" = 0 ]; then
+            echo "Gitleaks: no findings." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$status" = 23 ]; then
+            python3 - "$out/report.json" <<'PY'
+          import collections, json, os, sys
+          with open(sys.argv[1]) as f: findings = json.load(f)
+          counts = collections.Counter(x.get("RuleID", "unknown") for x in findings)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(f"### Gitleaks: {len(findings)} potential findings\n")
+              for rule, count in sorted(counts.items()): f.write(f"- {rule}: {count}\n")
+              f.write("Secret values and raw scan output intentionally omitted. Review privately and rotate confirmed credentials.\n")
+          PY
+            echo "::warning::Gitleaks reported potential secrets; review privately."
+            exit 1
+          else
+            echo "::error::Gitleaks execution failed (exit $status). Raw output suppressed for safety."
+            exit 1
+          fi
+      - name: Check local HTML and Markdown links (Lychee)
+        if: '!cancelled()'
+        uses: lycheeverse/lychee-action@8646ba30535128ac92d33dfc9133794bfdd9b411
+        with:
+          args: >-
+            --offline --no-progress --root-dir ${{ github.workspace }}
+            --exclude-path '(^|/)(node_modules|vendor|dist|build|\.git)/'
+            './**/*.html' './**/*.md'
+          fail: false
+          failIfEmpty: false
+          output: lychee-report.md
+          jobSummary: false
+      - name: Report link check status
+        if: '!cancelled()'
+        shell: bash
+        run: |
+          if [ -f lychee-report.md ]; then
+            echo "Lychee local link report generated. Network URLs are not fetched." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Lychee did not produce a report."
+          fi
+      - name: Upload local link report
+        if: '!cancelled()'
+        uses: actions/upload-artifact@v5
+        with:
+          name: local-link-report
+          path: lychee-report.md
+          retention-days: 7
+          if-no-files-found: ignore

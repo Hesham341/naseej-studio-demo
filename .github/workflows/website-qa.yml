@@ -1,0 +1,154 @@
+name: Website QA (Playwright + axe)
+on:
+  push:
+    branches: [main, 'qa/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: website-qa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  website-qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Prepare website and isolated QA dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/website-qa/results"
+          npm install --prefix "$RUNNER_TEMP/website-qa" --no-audit --no-fund --no-package-lock --no-save playwright@1.56.1 @axe-core/playwright@4.10.2
+          "$RUNNER_TEMP/website-qa/node_modules/.bin/playwright" install --with-deps chromium
+          SITE_DIR="$GITHUB_WORKSPACE"
+          if [ -f package.json ] && node -e 'process.exit(require("./package.json").scripts?.build ? 0 : 1)'; then
+            if [ -f pnpm-lock.yaml ] && [ ! -f package-lock.json ]; then
+              corepack enable
+              corepack prepare pnpm@10 --activate
+              pnpm install --frozen-lockfile
+              pnpm run build
+            else
+              if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+              npm run build
+            fi
+            if [ -f dist/index.html ]; then SITE_DIR="$GITHUB_WORKSPACE/dist"; elif [ -f build/index.html ]; then SITE_DIR="$GITHUB_WORKSPACE/build"; elif [ -f public/index.html ]; then SITE_DIR="$GITHUB_WORKSPACE/public"; else echo "Unknown build output; refusing to test source instead of build" >&2; exit 1; fi
+          fi
+          test -f "$SITE_DIR/index.html"
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory "$SITE_DIR" > "$RUNNER_TEMP/website-qa/server.log" 2>&1 &
+          for i in {1..20}; do if curl -fsS http://127.0.0.1:8765/ >/dev/null; then break; fi; sleep 1; done
+          curl -fsS http://127.0.0.1:8765/ >/dev/null
+      - name: Run desktop and mobile checks
+        shell: bash
+        env:
+          QA_LANG_SELECTOR: '#lang'
+          QA_MENU_SELECTOR: '#menu'
+          QA_SITE: naseej-studio-demo
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/website-qa"
+          cat > check.cjs <<'JS'
+          const { chromium, devices } = require('playwright');
+          const { AxeBuilder } = require('@axe-core/playwright');
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          const base = 'http://127.0.0.1:8765/';
+          const reports = [];
+          const problems = [];
+          const site = process.env.QA_SITE;
+          const langSelector = process.env.QA_LANG_SELECTOR;
+          const menuSelector = process.env.QA_MENU_SELECTOR;
+          async function check(label, action) {
+            try { await action(); console.log('PASS ' + label); }
+            catch (error) { problems.push(label + ': ' + error.message); console.error('FAIL ' + label + ': ' + error.message); }
+          }
+          (async () => {
+            const browser = await chromium.launch();
+            try {
+              for (const [name, options] of [['desktop', {viewport:{width:1440,height:900}}], ['mobile', {...devices['Galaxy S9+'], viewport:{width:360,height:800}}]]) {
+                const context = await browser.newContext({...options, reducedMotion:'reduce'});
+                // Do not generate analytics sessions or send real enquiries.
+                await context.route(/https?:\/\/([^/]+\.)?(clarity\.ms|google-analytics\.com|googletagmanager\.com|wa\.me|whatsapp\.com|sentry\.io)(\/|$)/i, route => route.abort());
+                const page = await context.newPage();
+                page.setDefaultTimeout(8000);
+                const errors = [], failedAssets = [];
+                page.on('pageerror', e => errors.push(e.message));
+                page.on('response', r => { if(r.url().startsWith(base) && r.status() >= 400 && ['document','script','stylesheet','image','font'].includes(r.request().resourceType()) && !r.url().endsWith('/favicon.ico')) failedAssets.push(r.status()+' '+r.url()); });
+                const report = {viewport:name, errors, failedAssets, violations:[]};
+                reports.push(report);
+                try {
+                  await check(name+' loads', async () => {
+                    const response = await page.goto(base,{waitUntil:'domcontentloaded',timeout:25000});
+                    assert(response?.ok(),'Homepage did not return HTTP 2xx');
+                    await page.locator('body').waitFor({state:'visible'});
+                    assert((await page.title()).trim().length>0,'Missing document title');
+                  });
+                  await check(name+' visible content', async () => {
+                    await page.waitForFunction(() => document.body.innerText.trim().length > 10);
+                    assert(await page.locator('h1, main, [role=main]').count()>0,'No main content or heading');
+                  });
+                  await check(name+' horizontal overflow', async () => {
+                    const sizes = await page.evaluate(() => ({scroll:document.documentElement.scrollWidth, client:document.documentElement.clientWidth}));
+                    assert(sizes.scroll <= sizes.client+2, JSON.stringify(sizes));
+                  });
+                  await check(name+' screenshot', () => page.screenshot({path:'results/'+name+'.png',animations:'disabled',timeout:15000}));
+                  await check(name+' axe accessibility', async () => {
+                    const result = await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
+                    report.violations = result.violations.map(v=>({id:v.id,impact:v.impact,description:v.description,helpUrl:v.helpUrl,nodes:v.nodes.map(n=>({target:n.target,failureSummary:n.failureSummary}))}));
+                    const severe = report.violations.filter(v=>['serious','critical'].includes(v.impact));
+                    assert(!severe.length, severe.map(v=>v.id+' ('+v.nodes.length+')').join(', '));
+                  });
+                  if (langSelector) await check(name+' language switch', async () => {
+                    const toggle = page.locator(langSelector);
+                    const original = await page.locator('html').getAttribute('lang');
+                    await toggle.click();
+                    await page.waitForFunction(old => document.documentElement.lang !== old,original);
+                    await toggle.click();
+                    await page.waitForFunction(old => document.documentElement.lang === old,original);
+                  });
+                  if (name==='mobile' && menuSelector) await check(name+' navigation menu', async () => {
+                    const toggle = page.locator(menuSelector);
+                    await toggle.click();
+                    await page.waitForFunction(s=>document.querySelector(s)?.getAttribute('aria-expanded')==='true',menuSelector);
+                    await toggle.click();
+                    await page.waitForFunction(s=>document.querySelector(s)?.getAttribute('aria-expanded')==='false',menuSelector);
+                  });
+                  if (site==='motio-car-rental') {
+                    await check(name+' fleet filters', async () => {
+                      const filter = page.locator('[data-filter="compact"]');
+                      await filter.click();
+                      await page.waitForFunction(()=>document.querySelector('[data-filter="compact"]')?.getAttribute('aria-pressed')==='true');
+                      await page.locator('[data-filter="all"]').click();
+                    });
+                    await check(name+' FAQ',async () => {
+                      await page.locator('#faq-toggle-1').click();
+                      await page.waitForFunction(()=>document.querySelector('#faq-toggle-1')?.getAttribute('aria-expanded')==='true');
+                    });
+                  }
+                  await check(name+' runtime errors',async()=>assert(!errors.length,errors.join('\n')));
+                  await check(name+' local assets',async()=>assert(!failedAssets.length,failedAssets.join('\n')));
+                } finally { await context.close(); }
+              }
+            } finally {
+              await browser.close();
+              fs.writeFileSync('results/report.json', JSON.stringify({site,reports,problems},null,2));
+            }
+            if (problems.length) process.exitCode=1;
+          })().catch(error=>{ console.error(error); process.exitCode=1; });
+          JS
+          node check.cjs
+      - name: Upload QA evidence
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: website-qa-results
+          path: |
+            ${{ runner.temp }}/website-qa/results/
+            ${{ runner.temp }}/website-qa/server.log
+          retention-days: 7
+          if-no-files-found: ignore

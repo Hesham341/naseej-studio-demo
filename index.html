@@ -243,14 +243,28 @@ function unlockPageScroll(){
   root.style.overflow=saved.rootOverflow;body.style.overflow=saved.bodyOverflow;body.style.position=saved.bodyPosition;body.style.top=saved.bodyTop;body.style.left=saved.bodyLeft;body.style.width=saved.bodyWidth;body.classList.remove('modal-open');
   saved.bg.forEach(({el,inert})=>{el.inert=inert});window.scrollTo(saved.x,saved.y);root.style.scrollBehavior=saved.scrollBehavior;
 }
+let modalHistoryActive=false,pendingModalClose=null;
+function clearNaseejModalHistory(){if(!history.state?.naseejModal)return;const state={...history.state};delete state.naseejModal;history.replaceState(state,'',location.href)}
+try{clearNaseejModalHistory()}catch(_){}
+window.addEventListener('popstate',()=>{
+  if(modalHistoryActive&&!history.state?.naseejModal){
+    modalHistoryActive=false;const pending=pendingModalClose;pendingModalClose=null;
+    if(currentModal)closeAnimated(currentModal.panel,pending?.after,pending?.immediate||false,true);
+  }else if(!modalHistoryActive&&history.state?.naseejModal){try{clearNaseejModalHistory()}catch(_){}}
+});
 function mountModal(overlay,panel){
   if(currentModal)return false;
-  returnFocus=document.activeElement;currentModal={overlay,panel};
+  returnFocus=document.activeElement;currentModal={overlay,panel};pendingModalClose=null;
+  try{history.pushState({...history.state,naseejModal:true},'',location.href);modalHistoryActive=true}catch(_){modalHistoryActive=false}
   overlay.hidden=false;overlay.classList.remove('is-closing');panel.classList.remove('is-closing');
   modalRoot.appendChild(overlay);lockPageScroll();panel.scrollTop=0;panel.querySelector('.dialog-close')?.focus({preventScroll:true});return true
 }
-function closeAnimated(panel,after,immediate=false){
+function closeAnimated(panel,after,immediate=false,fromHistory=false){
   if(!currentModal||currentModal.panel!==panel)return;
+  if(!fromHistory&&modalHistoryActive&&history.state?.naseejModal){
+    if(pendingModalClose)return;pendingModalClose={after,immediate};try{history.back();return}catch(_){pendingModalClose=null;modalHistoryActive=false}
+  }
+  modalHistoryActive=false;
   const overlay=currentModal.overlay;if(overlay.classList.contains('is-closing')&&!immediate)return;
   clearTimeout(closeTimer);
   const finish=()=>{if(!currentModal||currentModal.panel!==panel)return;overlay.remove();overlay.hidden=true;overlay.classList.remove('is-closing');panel.classList.remove('is-closing');currentModal=null;unlockPageScroll();if(panel===detailDlg)activeDesign=null;const focus=returnFocus;returnFocus=null;if(focus?.isConnected)focus.focus({preventScroll:true});if(after)requestAnimationFrame(after)};

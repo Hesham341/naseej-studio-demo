@@ -125,7 +125,54 @@ body{font-family:var(--font);background:var(--paper)}
 @media(max-width:800px){.material-layout{grid-template-columns:1fr;grid-template-areas:"intro" "controls" "sample" "action";gap:18px}.material-controls .swatches{margin:0 0 14px}.material-action .btn{width:100%}.material-layout .sample{min-height:0}.material-display{min-height:170px}.material-action .notice{font-size:.86rem}.faq-section{padding-block:48px}.faq-layout{grid-template-columns:1fr;gap:22px}.faq-intro h2{font-size:2.25rem}.faq-list summary{font-size:1rem;min-height:57px}.faq-answer p{font-size:.92rem}.project .info{padding-bottom:17px}}
 @media(prefers-reduced-motion:reduce){.hero-immersive.photo-arrived .hero-background,.hero-immersive .herotext>*,.hero-immersive .joinery-reveal i,.faq-list details[open] .faq-answer{animation:none!important}.faq-plus,.faq-plus:after,.hero-services .services a:after{transition:none!important}}
 </style><!-- Microsoft Clarity: ?clarity=off saves an opt-out on this browser for this site. -->
+    <!-- Sentry: production-only, error-only; no visitor identity, replay or tracing. -->
   <script>
+  (() => {
+    if (location.hostname !== "hesham-naseej.pages.dev" || navigator.webdriver) return;
+    window.sentryOnLoad = function () {
+      if (!window.Sentry) return;
+      Sentry.init({
+        environment: "production",
+        sendDefaultPii: false,
+        tracesSampleRate: 0,
+        replaysSessionSampleRate: 0,
+        replaysOnErrorSampleRate: 0,
+        enableLogs: false,
+        autoSessionTracking: false,
+        maxBreadcrumbs: 0,
+        beforeSend(event) {
+          const values = (event.exception?.values || []).map(value => {
+            const type = /^(Error|TypeError|ReferenceError|RangeError|SyntaxError|URIError|EvalError|AggregateError|DOMException)$/.test(value.type || "") ? value.type : "Error";
+            const frames = (value.stacktrace?.frames || []).flatMap(frame => {
+              try {
+                const url = new URL(frame.filename || "", location.origin);
+                if (url.origin !== location.origin) return [];
+                return [{ filename: url.origin + url.pathname, lineno: frame.lineno, colno: frame.colno, in_app: true }];
+              } catch (_) { return []; }
+            });
+            return { type, value: type + " in website JavaScript", stacktrace: { frames } };
+          }).filter(value => value.stacktrace.frames.length);
+          if (!values.length) return null;
+          return {
+            event_id: event.event_id,
+            timestamp: event.timestamp,
+            platform: "javascript",
+            environment: "production",
+            level: "error",
+            exception: { values },
+            sdk: event.sdk
+          };
+        }
+      });
+    };
+    const script = document.createElement("script");
+    script.src = "https://js.sentry-cdn.com/c4ba29eccff6a8769a36f8f03ccf24b9.min.js";
+    script.crossOrigin = "anonymous";
+    script.async = true;
+    document.head.appendChild(script);
+  })();
+  </script>
+<script>
     (() => {
       const key = 'hesham-clarity-owner-optout-v1';
       const address = new URL(location.href);

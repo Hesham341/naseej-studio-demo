@@ -206,6 +206,12 @@ button,.navlinks a,.field select,.field select option,.field input,.field textar
 #faq .faq-answer p{font-size:.94rem;line-height:1.9;color:#536055;margin:0}
 @media(max-width:800px){.material-display{min-height:0;padding:14px 18px}.material-display .material-panel{width:clamp(126px,55%,190px);max-height:none}.process-card{padding:26px 20px;border-radius:20px}#steps{display:flex;flex-direction:column;gap:26px}#steps:before{width:3px;height:var(--track-h);top:var(--track-y);left:calc(var(--track-x) - 1.5px)}#steps .step{display:grid;grid-template-columns:52px 1fr;gap:17px;align-items:start;text-align:start;padding:0}#steps .step-marker{margin:0;height:52px}#steps .step-content{padding-top:3px}#steps .step-content h3{font-size:1.02rem;margin-bottom:4px}#steps .step-content p{font-size:.9rem}#faq .faq-layout{grid-template-columns:1fr;gap:24px}#faq .faq-list summary{padding:17px 18px}#faq .faq-answer,[dir=rtl] #faq .faq-answer{padding:0 18px 16px}}
 @media(prefers-reduced-motion:reduce){#faq .faq-list details,#faq .faq-plus:before,.navlinks a{transition:none!important}}
+
+/* Journey: neutral rail, synchronized gold trail and soft stage fill. */
+#steps:before{background:#d9d5cb}
+#steps .journey-progress{position:absolute;left:var(--track-x);top:calc(var(--track-y) - 1.5px);width:var(--track-w);height:3px;background:#b99870;border-radius:10px;z-index:0;pointer-events:none;transform:scaleX(0)}
+@media(max-width:800px){#steps .journey-progress{width:3px;height:var(--track-h);top:var(--track-y);left:calc(var(--track-x) - 1.5px);transform:scaleY(0)}}
+@media(prefers-reduced-motion:reduce){#steps .journey-progress{display:none}}
 </style><!-- Microsoft Clarity: ?clarity=off saves an opt-out on this browser for this site. -->
     <!-- Sentry: production-only, error-only; no visitor identity, replay or tracing. -->
   <script>
@@ -384,28 +390,52 @@ replayHero();if(!heroPhoto.complete)heroPhoto.addEventListener('load',startHeroP
 /* One restrained, direction-aware light travelling through actual step centres. */
 const stepGrid=$('steps');let journeyPlayed=false,journeyAnimation=null,journeyDot=null,journeyObserver=null;
 function measureJourney(){const markers=[...stepGrid.querySelectorAll('.step-num')];if(markers.length<2)return null;const base=stepGrid.getBoundingClientRect();const points=markers.map(m=>{const r=m.getBoundingClientRect();return {x:r.left+r.width/2-base.left,y:r.top+r.height/2-base.top}});const p=points[0],q=points[points.length-1];stepGrid.style.setProperty('--track-x',Math.min(p.x,q.x)+'px');stepGrid.style.setProperty('--track-y',Math.min(p.y,q.y)+'px');stepGrid.style.setProperty('--track-w',Math.max(1,Math.abs(q.x-p.x))+'px');stepGrid.style.setProperty('--track-h',Math.max(1,Math.abs(q.y-p.y))+'px');return {markers,points}}
+let journeyProgress=null,journeyEffects=[];
+function resetJourneyEffects(){
+  journeyEffects.forEach(a=>a.cancel());journeyEffects=[];
+  journeyAnimation=null;journeyDot?.remove();journeyDot=null;
+  journeyProgress?.remove();journeyProgress=null;
+}
 function playJourney(){
   if(journeyPlayed||motionReduced()||!Element.prototype.animate)return;
   const g=measureJourney();if(!g)return;
-  journeyPlayed=true;journeyDot=document.createElement('span');journeyDot.className='journey-dot';journeyDot.setAttribute('aria-hidden','true');stepGrid.appendChild(journeyDot);
-  const hold=1500,travel=950,n=g.points.length,total=n*hold+(n-1)*travel,frames=[];
+  journeyPlayed=true;
+  journeyProgress=document.createElement('span');journeyProgress.className='journey-progress';journeyProgress.setAttribute('aria-hidden','true');stepGrid.appendChild(journeyProgress);
+  journeyDot=document.createElement('span');journeyDot.className='journey-dot';journeyDot.setAttribute('aria-hidden','true');stepGrid.appendChild(journeyDot);
+  const hold=500,travel=950,n=g.points.length,total=n*hold+(n-1)*travel,frames=[],progressFrames=[];
+  const first=g.points[0],last=g.points[n-1],vertical=Math.abs(last.y-first.y)>Math.abs(last.x-first.x),axis=vertical?'y':'x';
+  journeyProgress.style.transformOrigin=vertical?'top center':last.x<first.x?'right center':'left center';
+  const scale=vertical?'scaleY':'scaleX';
+  const idle={backgroundColor:'#e7e1d5',borderColor:'#b6ab98',color:'#5b6158'},lit={backgroundColor:'#e3bd81',borderColor:'#9b7443',color:'#26372e'};
+  const timing={duration:total,fill:'both',easing:'linear'};
   g.points.forEach((p,i)=>{
     const arrival=i*(hold+travel),departure=arrival+hold;
     const transform='translate('+p.x+'px,'+p.y+'px) translate(-50%,-50%)';
-    frames.push({transform,opacity:1,offset:arrival/total,easing:'linear'});
-    frames.push({transform,opacity:1,offset:departure/total,easing:'cubic-bezier(.42,0,.58,1)'});
-    g.markers[i].animate([
-      {backgroundColor:'#e3bd81',borderColor:'#9b7443',color:'#26372e',offset:0},
-      {backgroundColor:'#e3bd81',borderColor:'#9b7443',color:'#26372e',offset:.90},
-      {backgroundColor:'#e7e1d5',borderColor:'#b6ab98',color:'#5b6158',offset:1}
-    ],{duration:hold,delay:arrival,easing:'linear'});
-
+    const fraction=Math.abs(p[axis]-first[axis])/Math.max(1,Math.abs(last[axis]-first[axis]));
+    for(const [time,easing] of [[arrival,'linear'],[departure,'cubic-bezier(.42,0,.58,1)']]){
+      frames.push({transform,offset:time/total,easing});
+      progressFrames.push({transform:scale+'('+fraction+')',offset:time/total,easing});
+    }
+    journeyEffects.push(g.markers[i].animate([
+      {...idle,offset:0,easing:'ease-out'},
+      {...lit,offset:.18},
+      {...lit,offset:.76,easing:'ease-in'},
+      {...idle,offset:1}
+    ],{duration:hold,delay:arrival,easing:'linear'}));
   });
-  journeyAnimation=journeyDot.animate(frames,{duration:total,fill:'both',easing:'linear'});
-  journeyAnimation.onfinish=()=>{journeyDot?.remove();journeyDot=null}
+  journeyAnimation=journeyDot.animate(frames,timing);
+  const progressAnimation=journeyProgress.animate(progressFrames,timing);
+  journeyEffects.push(journeyAnimation,progressAnimation);
+  const sharedStart=document.timeline.currentTime;
+  if(sharedStart!==null)journeyEffects.forEach(a=>a.startTime=sharedStart);
+  const thisDot=journeyDot;
+  journeyAnimation.onfinish=()=>{thisDot.remove();if(journeyDot===thisDot)journeyDot=null};
 }
-function refreshJourney(){journeyAnimation?.cancel();journeyDot?.remove();journeyDot=null;journeyPlayed=false;measureJourney();journeyObserver?.disconnect();if(!motionReduced()&&'IntersectionObserver'in window){journeyObserver=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){playJourney();journeyObserver.disconnect()}},{threshold:.18});journeyObserver.observe(stepGrid)}}
-refreshJourney();let resizeTimer;window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{journeyAnimation?.cancel();journeyDot?.remove();journeyDot=null;measureJourney()},120)});document.fonts?.ready.then(measureJourney);
+function refreshJourney(){
+  resetJourneyEffects();journeyPlayed=false;measureJourney();journeyObserver?.disconnect();
+  if(!motionReduced()&&'IntersectionObserver'in window){journeyObserver=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){playJourney();journeyObserver.disconnect()}},{threshold:.18});journeyObserver.observe(stepGrid)}
+}
+refreshJourney();let resizeTimer,journeyWidth=window.innerWidth;window.addEventListener('resize',()=>{if(window.innerWidth===journeyWidth)return;journeyWidth=window.innerWidth;clearTimeout(resizeTimer);resizeTimer=setTimeout(refreshJourney,120)});document.fonts?.ready.then(measureJourney);
 /* Native details semantics, with reversible height transitions. */
 for(const d of document.querySelectorAll('#faqList details')){const summary=d.querySelector('summary'),answer=d.querySelector('.faq-answer');let animation=null,target=d.open;summary.addEventListener('click',e=>{if(motionReduced()||!Element.prototype.animate)return;e.preventDefault();const from=d.getBoundingClientRect().height;animation?.cancel();target=!target;d.open=true;d.classList.toggle('faq-expanded',target);d.style.height='auto';const to=target?d.getBoundingClientRect().height:summary.getBoundingClientRect().height+2;d.style.overflow='hidden';d.style.height=from+'px';animation=d.animate([{height:from+'px'},{height:to+'px'}],{duration:300,easing:'cubic-bezier(.22,.75,.25,1)',fill:'forwards'});animation.onfinish=()=>{d.open=target;d.style.height='';d.style.overflow='';d.classList.remove('faq-expanded');animation.cancel();animation=null}})}
 if(!motionReduced()&&'IntersectionObserver' in window&&Element.prototype.animate){const reveal=new IntersectionObserver(entries=>{for(const e of entries){if(!e.isIntersecting)continue;reveal.unobserve(e.target);e.target.animate([{transform:'translateY(10px)',opacity:.72},{transform:'translateY(0)',opacity:1}],{duration:700,easing:'cubic-bezier(.2,.75,.2,1)'});}}, {threshold:.15});document.querySelectorAll('#projects .head,#materials .material-intro,#process .head,#faq .faq-intro,#quote .form').forEach(el=>reveal.observe(el))}

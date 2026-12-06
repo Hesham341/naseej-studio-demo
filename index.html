@@ -187,7 +187,7 @@ button,.navlinks a,.field select,.field select option,.field input,.field textar
 #steps .step{display:block;text-align:center;padding:0 12px;min-width:0;position:relative}
 #steps .step-marker{display:flex;align-items:center;justify-content:center;margin:0 0 20px;padding:0;position:relative;height:auto}
 #steps .step-num{display:grid;place-items:center;margin:0;width:52px;height:52px;border-radius:50%;border:2px solid #8d7457;background:#fcfaf4;color:#26372e;font-size:1.02rem;font-weight:700;outline:none;box-shadow:0 0 0 5px #fcfaf4;position:relative;z-index:2}
-#steps .step:last-of-type .step-num{background:#26372e;color:#f9eedc;border-color:#26372e}
+#steps .step-num,#steps .step:last-of-type .step-num{background:#e7e1d5;color:#5b6158;border-color:#b6ab98;box-shadow:0 0 0 5px #fcfaf4}
 #steps .step-content{padding:0;margin:0;min-width:0}
 #steps .step-content h3{font-size:1.1rem;margin:0 0 6px;line-height:1.45}
 #steps .step-content p{font-size:.94rem;line-height:1.7;color:#536055;margin:0}
@@ -395,11 +395,11 @@ function playJourney(){
     frames.push({transform,opacity:1,offset:arrival/total,easing:'linear'});
     frames.push({transform,opacity:1,offset:departure/total,easing:'cubic-bezier(.42,0,.58,1)'});
     g.markers[i].animate([
-      {boxShadow:'0 0 0 5px #fcfaf4',offset:0},
-      {boxShadow:'0 0 0 5px #fcfaf4,0 0 0 9px #b9946b60,0 0 16px 3px #c19a6380',offset:.16},
-      {boxShadow:'0 0 0 5px #fcfaf4,0 0 0 9px #b9946b60,0 0 16px 3px #c19a6380',offset:.84},
-      {boxShadow:'0 0 0 5px #fcfaf4',offset:1}
-    ],{duration:hold,delay:arrival,easing:'ease-in-out'});
+      {backgroundColor:'#e3bd81',borderColor:'#9b7443',color:'#26372e',offset:0},
+      {backgroundColor:'#e3bd81',borderColor:'#9b7443',color:'#26372e',offset:.90},
+      {backgroundColor:'#e7e1d5',borderColor:'#b6ab98',color:'#5b6158',offset:1}
+    ],{duration:hold,delay:arrival,easing:'linear'});
+
   });
   journeyAnimation=journeyDot.animate(frames,{duration:total,fill:'both',easing:'linear'});
   journeyAnimation.onfinish=()=>{journeyDot?.remove();journeyDot=null}

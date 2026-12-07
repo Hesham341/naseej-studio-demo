@@ -262,7 +262,7 @@ button,.navlinks a,.field select,.field select option,.field input,.field textar
 #process #steps .step-num,#process #steps .step:last-of-type .step-num{width:48px;height:48px;box-shadow:0 0 0 5px var(--paper);border-width:1.5px;font-size:1rem;font-variant-numeric:tabular-nums}
 #process #steps:before,#process #steps .journey-progress{height:2px;top:calc(var(--track-y) - 1px)}
 #process #steps .step-content{position:relative;isolation:isolate;flex:1;display:flex;flex-direction:column;align-items:center;min-width:0;padding:18px 14px 21px;border:1px solid #d8cdbb;border-radius:17px;background:linear-gradient(145deg,#fffdf8 0%,#f2ecdf 100%);box-shadow:0 8px 20px #26362e08;overflow:hidden}
-#process #steps .step-content:after{content:"";position:absolute;inset:auto 18px 0;height:2px;background:#b69a74;opacity:.6;border-radius:2px 2px 0 0;pointer-events:none}
+
 #process #steps .step-art{display:block;width:min(146px,100%);height:auto;aspect-ratio:150/108;flex:none;margin:0 auto 10px}
 #process #steps .step-content h3{font-size:clamp(1rem,1.45vw,1.17rem);font-weight:700;line-height:1.45;margin:0 0 8px;color:#26372e}
 #process #steps .step-content p{font-size:.91rem;line-height:1.7;color:#526055;margin:0;max-width:30ch}
@@ -276,9 +276,18 @@ button,.navlinks a,.field select,.field select option,.field input,.field textar
 #process #steps .step-art{width:96px;margin:0 0 1px}
 #process #steps .step-content h3{margin:0;font-size:1.03rem}
 #process #steps .step-content p{font-size:.9rem;max-width:none}
-#process #steps .step-content:after{inset-inline:14px}
+
 }
 @media(min-width:380px) and (max-width:800px){#process #steps .step-content{grid-template-columns:70px minmax(0,1fr);column-gap:11px;row-gap:4px}#process #steps .step-art{grid-row:1/3;align-self:center;width:70px}#process #steps .step-content h3,#process #steps .step-content p{grid-column:2}}
+
+/* Journey detail: a thin neutral track, a brushed-brass trail and quiet numbered medallions. */
+#process #steps:before{background:#d4cfc3;border-radius:999px}
+#process #steps .journey-progress{background:linear-gradient(90deg,#a78960,#d0ae7a 55%,#b28e5e);border-radius:999px;box-shadow:0 0 4px #b5976030}
+#process #steps .journey-dot{width:8px;height:8px;background:#f7e2b5;border:1px solid #aa824d;box-shadow:0 0 7px #bd975b85;z-index:1}
+#process #steps .step-num,#process #steps .step:last-of-type .step-num{background:#f1ede4;border-color:#b8ad9a;color:#59645a;font-weight:700;box-shadow:0 0 0 5px var(--paper),inset 0 1px 1px #ffffff8c;isolation:isolate}
+#process #steps .step-num::after{content:"";position:absolute;inset:4px;border:1px solid currentColor;opacity:.16;border-radius:50%;pointer-events:none}
+#process #steps .step-content{background:linear-gradient(145deg,#fffdf8,#f2ecdf);box-shadow:0 8px 20px #26362e08}
+@media(max-width:800px){#process #steps .journey-progress{background:linear-gradient(180deg,#a78960,#d0ae7a 55%,#b28e5e)}#process #steps .step-num,#process #steps .step:last-of-type .step-num{box-shadow:0 0 0 4px var(--paper),inset 0 1px 1px #ffffff8c}}
 </style><!-- Microsoft Clarity: ?clarity=off saves an opt-out on this browser for this site. -->
     <!-- Sentry: production-only, error-only; no visitor identity, replay or tracing. -->
   <script>
@@ -524,7 +533,7 @@ function playJourney(){
   const first=g.points[0],last=g.points[n-1],vertical=Math.abs(last.y-first.y)>Math.abs(last.x-first.x),axis=vertical?'y':'x';
   journeyProgress.style.transformOrigin=vertical?'top center':last.x<first.x?'right center':'left center';
   const scale=vertical?'scaleY':'scaleX';
-  const idle={backgroundColor:'#e7e1d5',borderColor:'#b6ab98',color:'#5b6158'},lit={backgroundColor:'#e3bd81',borderColor:'#9b7443',color:'#26372e'};
+  const idle={backgroundColor:'#f1ede4',borderColor:'#b8ad9a',color:'#59645a'},lit={backgroundColor:'#e5c28d',borderColor:'#a47d4e',color:'#26372e'},visited={backgroundColor:'#eee4d3',borderColor:'#b49a76',color:'#465447'};
   const timing={duration:total,fill:'both',easing:'linear'};
   g.points.forEach((p,i)=>{
     const arrival=i*(hold+travel),departure=arrival+hold;
@@ -536,10 +545,17 @@ function playJourney(){
     }
     journeyEffects.push(g.markers[i].animate([
       {...idle,offset:0,easing:'ease-out'},
-      {...lit,offset:.18},
-      {...lit,offset:.76,easing:'ease-in'},
-      {...idle,offset:1}
-    ],{duration:hold,delay:arrival,easing:'linear'}));
+      {...lit,offset:.17},
+      {...lit,offset:.73,easing:'ease-in-out'},
+      {...visited,offset:1}
+    ],{duration:hold,delay:arrival,easing:'linear',fill:'forwards'}));
+    const card=g.markers[i].closest('.step').querySelector('.step-content');
+    journeyEffects.push(card.animate([
+      {borderColor:'#d8cdbb',boxShadow:'0 8px 20px #26362e08',offset:0},
+      {borderColor:'#b49a76',boxShadow:'0 10px 24px #26362e12',offset:.24},
+      {borderColor:'#b49a76',boxShadow:'0 10px 24px #26362e12',offset:.70},
+      {borderColor:'#d8cdbb',boxShadow:'0 8px 20px #26362e08',offset:1}
+    ],{duration:hold,delay:arrival,easing:'ease-in-out'}));
   });
   journeyAnimation=journeyDot.animate(frames,timing);
   const progressAnimation=journeyProgress.animate(progressFrames,timing);

@@ -408,6 +408,9 @@ img[data-fallback=true]{object-fit:cover}
 .dimension-review button:hover{background:#efe1c7}
 .footer-bottom .demo-notice{display:block;margin-top:5px;font-size:.8rem;line-height:1.55}
 .top .logo,.footer .footer-logo{min-height:44px}
+
+/* Reserve the classic scrollbar's space while the modal locks the page. */
+html{scrollbar-gutter:stable}
 </style><!-- Microsoft Clarity: ?clarity=off saves an opt-out on this browser for this site. -->
     <!-- Sentry: production-only, error-only; no visitor identity, replay or tracing. -->
   <script>
@@ -569,7 +572,7 @@ return ''}
 function refreshQuoteErrors(){const invalid=[];for(const id of quoteFields){const el=$(id),error=$(id+'Error'),msg=quoteError(id);if(msg)invalid.push(el);if(error){error.textContent=msg;error.hidden=!msg}if(msg)el.setAttribute('aria-invalid','true');else el.removeAttribute('aria-invalid');if(id==='request'||id==='type'){const group=$(id+'Choices');group.classList.toggle('invalid',!!msg);group.querySelectorAll('[data-choice]').forEach(b=>{if(msg)b.setAttribute('aria-invalid','true');else b.removeAttribute('aria-invalid')})}}return invalid}
 function motionReduced(){return window.matchMedia('(prefers-reduced-motion: reduce)').matches}let activeDesign=null;
 const modalRoot=$('modal-root'),detailOv=$('detailOverlay'),detailDlg=$('detail'),requestOv=$('requestOverlay'),requestDlg=$('result'),requestClose=$('closeRequest'),requestEdit=$('editRequest'),requestMessage=$('message'),waLink=$('wa');
-let currentModal=null,returnFocus=null,scrollState=null,closeTimer=0;
+let currentModal=null,returnFocus=null,scrollState=null,closeTimer=0,headerReturnAnimation=null;
 const bgParts=()=>[document.querySelector('.skip-link'),document.querySelector('.top'),$('home'),document.querySelector('.footer'),$('toast')].filter(Boolean);
 function _guardScroll(e){
   const panel=e.target.closest?.('.detail');
@@ -579,8 +582,10 @@ function _guardScroll(e){
 function lockPageScroll(){
   if(scrollState)return;
   const root=document.documentElement,body=document.body;
+  headerReturnAnimation?.cancel();headerReturnAnimation=null;
+  const gutter=Math.max(0,window.innerWidth-root.clientWidth);
   scrollState={x:window.scrollX,y:window.scrollY,rootOverflow:root.style.overflow,bodyOverflow:body.style.overflow,scrollBehavior:root.style.scrollBehavior,bodyPosition:body.style.position,bodyTop:body.style.top,bodyLeft:body.style.left,bodyWidth:body.style.width,bg:bgParts().map(el=>({el,inert:el.inert}))};
-  root.style.overflow='hidden';root.style.scrollBehavior='auto';body.style.overflow='hidden';body.style.position='fixed';body.style.top=-scrollState.y+'px';body.style.left=-scrollState.x+'px';body.style.width='100%';body.classList.add('modal-open');
+  root.style.overflow='hidden';root.style.scrollBehavior='auto';body.style.overflow='hidden';body.style.position='fixed';body.style.top=-scrollState.y+'px';body.style.left=-scrollState.x+'px';body.style.width=`calc(100vw - ${gutter}px)`;body.classList.add('modal-open');
   scrollState.bg.forEach(({el})=>{el.inert=true});
   window.addEventListener('wheel',_guardScroll,{passive:false});window.addEventListener('touchmove',_guardScroll,{passive:false});
 }
@@ -590,6 +595,7 @@ function unlockPageScroll(){
   window.removeEventListener('wheel',_guardScroll);window.removeEventListener('touchmove',_guardScroll);
   root.style.overflow=saved.rootOverflow;body.style.overflow=saved.bodyOverflow;body.style.position=saved.bodyPosition;body.style.top=saved.bodyTop;body.style.left=saved.bodyLeft;body.style.width=saved.bodyWidth;body.classList.remove('modal-open');
   saved.bg.forEach(({el,inert})=>{el.inert=inert});window.scrollTo(saved.x,saved.y);root.style.scrollBehavior=saved.scrollBehavior;
+  const header=document.querySelector('.top');if(header&&!motionReduced()&&typeof header.animate==='function'){headerReturnAnimation=header.animate([{opacity:0},{opacity:1}],{duration:240,easing:'cubic-bezier(.2,.7,.2,1)'});}
 }
 let modalHistoryActive=false,pendingModalClose=null;
 function clearNaseejModalHistory(){if(!history.state?.naseejModal)return;const state={...history.state};delete state.naseejModal;history.replaceState(state,'',location.href)}

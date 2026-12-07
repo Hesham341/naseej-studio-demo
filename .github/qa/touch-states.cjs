@@ -132,7 +132,7 @@ async function mobile(browser, name, options) {
       assert(await $('#message').evaluate(e=>e.scrollHeight>e.clientHeight),'long message is not scrollable');
       await $('#message').evaluate(e=>{e.scrollTop=0});
       await $('#message').scrollIntoViewIfNeeded();
-      // CDP actual touch swipe on Chromium; WebKit uses wheel input for its scrollability check.
+      // CDP touch swipe on Chromium. Mobile WebKit lacks wheel/swipe API; verify scroll range without claiming a native gesture.
       const box=await $('#message').boundingBox();
       if(name.startsWith('Android')){
         const cdp=await context.newCDPSession(page),x=Math.round(box.x+box.width/2),y=Math.round(box.y+box.height*.7);
@@ -140,7 +140,7 @@ async function mobile(browser, name, options) {
         for(let d=12;d<=72;d+=12){await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y-d}]});await wait(page,16)}
         await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
       }else{
-        await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.wheel(0,120);
+        await $('#message').evaluate(e=>{e.scrollTop=Math.min(120,e.scrollHeight-e.clientHeight)});
       }
       await wait(page,450);
       assert(await $('#message').evaluate(e=>e.scrollTop>0),'long message did not scroll');

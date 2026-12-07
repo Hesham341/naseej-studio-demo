@@ -79,7 +79,7 @@ async function mobile(browser, name, options) {
     });
     await check(name+' swatches finishes saved selection and repeat tap',async()=>{
       await tap('[data-wood="1"]');await pressed($('[data-wood="1"]'));await noRing('[data-wood="1"]');
-      await tap('[data-finish="satin"]');await pressed($('[data-finish="satin"]'));await noRing('[data-finish="satin"]');
+      await tap('#finishes [data-finish="satin"]');await pressed($('#finishes [data-finish="satin"]'));await noRing('#finishes [data-finish="satin"]');
       await tap('#materialQuote');assert.equal(await $('#materialQuote').getAttribute('data-saved'),'true');
       await wait(page,350);
       const saved=await style($('#materialQuote'),'backgroundColor');

@@ -585,7 +585,7 @@ function lockPageScroll(){
   headerReturnAnimation?.cancel();headerReturnAnimation=null;
   const gutter=Math.max(0,window.innerWidth-root.clientWidth);
   scrollState={x:window.scrollX,y:window.scrollY,rootOverflow:root.style.overflow,bodyOverflow:body.style.overflow,scrollBehavior:root.style.scrollBehavior,bodyPosition:body.style.position,bodyTop:body.style.top,bodyLeft:body.style.left,bodyWidth:body.style.width,bg:bgParts().map(el=>({el,inert:el.inert}))};
-  root.style.overflow='hidden';root.style.scrollBehavior='auto';body.style.overflow='hidden';body.style.position='fixed';body.style.top=-scrollState.y+'px';body.style.left=-scrollState.x+'px';body.style.width=`calc(100vw - ${gutter}px)`;body.classList.add('modal-open');
+  root.style.overflow='hidden';root.style.scrollBehavior='auto';body.style.overflow='hidden';body.style.position='fixed';body.style.top=-scrollState.y+'px';body.style.left=-scrollState.x+'px';body.style.width=CSS.supports('scrollbar-gutter: stable')?'100vw':`calc(100% - ${gutter}px)`;body.classList.add('modal-open');
   scrollState.bg.forEach(({el})=>{el.inert=true});
   window.addEventListener('wheel',_guardScroll,{passive:false});window.addEventListener('touchmove',_guardScroll,{passive:false});
 }

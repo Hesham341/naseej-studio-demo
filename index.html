@@ -288,6 +288,14 @@ button,.navlinks a,.field select,.field select option,.field input,.field textar
 #process #steps .step-num::after{content:"";position:absolute;inset:4px;border:1px solid currentColor;opacity:.16;border-radius:50%;pointer-events:none}
 #process #steps .step-content{background:linear-gradient(145deg,#fffdf8,#f2ecdf);box-shadow:0 8px 20px #26362e08}
 @media(max-width:800px){#process #steps .journey-progress{background:linear-gradient(180deg,#a78960,#d0ae7a 55%,#b28e5e)}#process #steps .step-num,#process #steps .step:last-of-type .step-num{box-shadow:0 0 0 4px var(--paper),inset 0 1px 1px #ffffff8c}}
+
+/* MOTIO-inspired active question, in NASEEJ's warm walnut palette. */
+#faq .faq-list summary>span:first-child{transition:color .2s ease}
+#faq .faq-list details[open]:not(.faq-closing) summary>span:first-child{color:#795536}
+#faq .faq-list details[open]:not(.faq-closing) .faq-plus{color:#795536}
+#faq .faq-list details.faq-closing{border-color:#ddd5c7}
+#faq .faq-list summary:focus-visible{outline:3px solid #795b3e;outline-offset:-4px;border-radius:14px}
+@media(prefers-reduced-motion:reduce){#faq .faq-list summary>span:first-child{transition:none}}
 </style><!-- Microsoft Clarity: ?clarity=off saves an opt-out on this browser for this site. -->
     <!-- Sentry: production-only, error-only; no visitor identity, replay or tracing. -->
   <script>
@@ -364,7 +372,7 @@ button,.navlinks a,.field select,.field select option,.field input,.field textar
 <section class="wrap section" id="projects"><div class="head"><div><p class="eyebrow" data-t="galleryLabel"></p><h2 data-t="galleryTitle"></h2><p data-t="galleryDesc"></p></div></div><div class="gallery-toolbar"><div class="filters" id="filters" aria-label="Project categories"></div><p id="resultCount" class="result-count sr-only" role="status" aria-live="polite" aria-atomic="true"></p></div><div class="grid" id="cards"></div></section>
 <section class="material-band section" id="materials"><div class="wrap material-layout"><div class="material-intro"><p class="eyebrow" data-t="materialLabel"></p><h2 data-t="materialTitle"></h2><p data-t="materialDesc"></p></div><div class="material-controls"><h3 class="palette-label" data-t="paletteTone"></h3><div class="swatches" id="swatches" role="group"></div><h3 data-t="finish"></h3><div class="choices" id="finishes" role="group"></div></div><div class="material-action"><p class="notice" data-t="sampleNote"></p><button class="btn light" type="button" id="materialQuote" data-t="useMaterial"></button><p id="materialStatus" class="material-status" role="status" aria-live="polite" hidden></p></div><div class="sample" id="sample"><div class="material-display" aria-hidden="true"><div class="cabinet-scene"><div class="material-panel panel-one"><span class="cabinet-grain"></span><span class="cabinet-inset"></span><span class="cabinet-handle"></span></div></div></div><div class="samplelabel"><h3 id="sampleName"></h3><p id="sampleDesc"></p><p class="finish-description" id="finishDesc" aria-live="polite"></p></div></div></div></section>
 <section class="wrap section" id="process"><div class="head"><div><p class="eyebrow" data-t="processLabel"></p><h2 data-t="processTitle"></h2><p data-t="processDesc"></p></div></div><div class="process-card"><div class="step-grid" id="steps" role="list"></div></div></section>
-<section class="wrap section faq-section" id="faq" aria-labelledby="faqTitle"><div class="faq-layout"><div class="faq-intro"><p class="eyebrow" data-t="faqLabel"></p><h2 id="faqTitle" data-t="faqTitle"></h2><p data-t="faqDesc"></p></div><div class="faq-list" id="faqList"><details><summary><span data-t="faqQ1"></span><span class="faq-plus" aria-hidden="true"></span></summary><div class="faq-answer"><p data-t="faqA1"></p></div></details><details><summary><span data-t="faqQ2"></span><span class="faq-plus" aria-hidden="true"></span></summary><div class="faq-answer"><p data-t="faqA2"></p></div></details><details><summary><span data-t="faqQ3"></span><span class="faq-plus" aria-hidden="true"></span></summary><div class="faq-answer"><p data-t="faqA3"></p></div></details><details><summary><span data-t="faqQ4"></span><span class="faq-plus" aria-hidden="true"></span></summary><div class="faq-answer"><p data-t="faqA4"></p></div></details><details><summary><span data-t="faqQ5"></span><span class="faq-plus" aria-hidden="true"></span></summary><div class="faq-answer"><p data-t="faqA5"></p></div></details></div></div></section><section class="quote section" id="quote"><div class="wrap quote-layout"><div class="quote-intro"><p class="eyebrow" data-t="quoteLabel"></p><h2 data-t="quoteTitle"></h2><p style="margin-top:16px" data-t="quoteDesc"></p><p style="margin-top:16px;font-size:.9rem" data-t="privacy"></p></div><form class="form" id="form" novalidate data-clarity-mask="true">
+<section class="wrap section faq-section" id="faq" aria-labelledby="faqTitle"><div class="faq-layout"><div class="faq-intro"><p class="eyebrow" data-t="faqLabel"></p><h2 id="faqTitle" data-t="faqTitle"></h2><p data-t="faqDesc"></p></div><div class="faq-list" id="faqList"><details name="naseej-faq"><summary><span data-t="faqQ1"></span><span class="faq-plus" aria-hidden="true"></span></summary><div class="faq-answer"><p data-t="faqA1"></p></div></details><details name="naseej-faq"><summary><span data-t="faqQ2"></span><span class="faq-plus" aria-hidden="true"></span></summary><div class="faq-answer"><p data-t="faqA2"></p></div></details><details name="naseej-faq"><summary><span data-t="faqQ3"></span><span class="faq-plus" aria-hidden="true"></span></summary><div class="faq-answer"><p data-t="faqA3"></p></div></details><details name="naseej-faq"><summary><span data-t="faqQ4"></span><span class="faq-plus" aria-hidden="true"></span></summary><div class="faq-answer"><p data-t="faqA4"></p></div></details><details name="naseej-faq"><summary><span data-t="faqQ5"></span><span class="faq-plus" aria-hidden="true"></span></summary><div class="faq-answer"><p data-t="faqA5"></p></div></details></div></div></section><section class="quote section" id="quote"><div class="wrap quote-layout"><div class="quote-intro"><p class="eyebrow" data-t="quoteLabel"></p><h2 data-t="quoteTitle"></h2><p style="margin-top:16px" data-t="quoteDesc"></p><p style="margin-top:16px;font-size:.9rem" data-t="privacy"></p></div><form class="form" id="form" novalidate data-clarity-mask="true">
 <div class="quote-selection" id="designSelection" hidden><img id="designThumb" alt="" width="72" height="72"><div><small data-t="selectedDesign"></small><strong id="designName"></strong></div><button type="button" class="selection-remove" id="removeDesign" aria-describedby="designName" data-t="remove"></button></div>
 <fieldset class="quote-group"><legend data-t="requestPrompt"></legend><select id="request" class="choice-native" tabindex="-1" aria-hidden="true" required></select><div class="quote-options request-options" id="requestChoices" role="group" aria-labelledby="requestHeading"><span id="requestHeading" class="sr-only" data-t="requestPrompt"></span></div><span id="requestError" class="field-error" aria-live="polite" hidden></span></fieldset>
 <fieldset class="quote-group"><legend data-t="projectType"></legend><select id="type" class="choice-native" tabindex="-1" aria-hidden="true" required></select><div class="quote-options project-options" id="typeChoices" role="group" aria-labelledby="typeHeading" aria-describedby="typeError"><span id="typeHeading" class="sr-only" data-t="projectType"></span></div><span id="typeError" class="field-error" aria-live="polite" hidden></span><label class="field other-project" id="otherProjectField" hidden><span data-t="otherProjectLabel"></span><input id="otherProject" maxlength="100" aria-describedby="otherProjectError" disabled><span id="otherProjectError" class="field-error" aria-live="polite" hidden></span></label></fieldset>
@@ -570,7 +578,32 @@ function refreshJourney(){
   if(!motionReduced()&&'IntersectionObserver'in window){journeyObserver=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){playJourney();journeyObserver.disconnect()}},{threshold:.18});journeyObserver.observe(stepGrid)}
 }
 refreshJourney();let resizeTimer,journeyWidth=window.innerWidth;window.addEventListener('resize',()=>{if(window.innerWidth===journeyWidth)return;journeyWidth=window.innerWidth;clearTimeout(resizeTimer);resizeTimer=setTimeout(refreshJourney,120)});document.fonts?.ready.then(measureJourney);
-/* Native details semantics, with reversible height transitions. */
-for(const d of document.querySelectorAll('#faqList details')){const summary=d.querySelector('summary'),answer=d.querySelector('.faq-answer');let animation=null,target=d.open;summary.addEventListener('click',e=>{if(motionReduced()||!Element.prototype.animate)return;e.preventDefault();const from=d.getBoundingClientRect().height;animation?.cancel();target=!target;d.open=true;d.classList.toggle('faq-expanded',target);d.style.height='auto';const to=target?d.getBoundingClientRect().height:summary.getBoundingClientRect().height+2;d.style.overflow='hidden';d.style.height=from+'px';animation=d.animate([{height:from+'px'},{height:to+'px'}],{duration:300,easing:'cubic-bezier(.22,.75,.25,1)',fill:'forwards'});animation.onfinish=()=>{d.open=target;d.style.height='';d.style.overflow='';d.classList.remove('faq-expanded');animation.cancel();animation=null}})}
+/* Exclusive FAQ accordion: native semantics, reversible transitions and a single highlighted question. */
+const faqPanels=[...document.querySelectorAll('#faqList details')];
+const faqState=new Map(faqPanels.map(d=>[d,{animation:null,target:d.open}]));
+function resetFaq(d,open=false){
+  const state=faqState.get(d);state.animation?.cancel();state.animation=null;state.target=open;
+  d.style.removeProperty('height');d.style.removeProperty('overflow');
+  d.classList.remove('faq-expanded','faq-closing');d.open=open;
+}
+for(const d of faqPanels){
+  const summary=d.querySelector('summary'),state=faqState.get(d);
+  summary.addEventListener('click',e=>{
+    e.preventDefault();
+    const target=!state.target;
+    if(target)for(const other of faqPanels)if(other!==d)resetFaq(other);
+    if(motionReduced()||!Element.prototype.animate){resetFaq(d,target);return}
+    const from=d.getBoundingClientRect().height;
+    state.animation?.cancel();state.animation=null;state.target=target;
+    d.open=true;d.classList.toggle('faq-expanded',target);d.classList.toggle('faq-closing',!target);
+    d.style.height='auto';
+    const to=target?d.getBoundingClientRect().height:summary.getBoundingClientRect().height+2;
+    d.style.overflow='hidden';d.style.height=from+'px';
+    const animation=d.animate([{height:from+'px'},{height:to+'px'}],{duration:300,easing:'cubic-bezier(.22,.75,.25,1)',fill:'forwards'});
+    state.animation=animation;
+    animation.onfinish=()=>{if(state.animation===animation)resetFaq(d,target)};
+  });
+  d.addEventListener('toggle',()=>{if(!d.open&&state.target)resetFaq(d);else if(d.open&&!state.animation)state.target=true});
+}
 if(!motionReduced()&&'IntersectionObserver' in window&&Element.prototype.animate){const reveal=new IntersectionObserver(entries=>{for(const e of entries){if(!e.isIntersecting)continue;reveal.unobserve(e.target);e.target.animate([{transform:'translateY(10px)',opacity:.72},{transform:'translateY(0)',opacity:1}],{duration:700,easing:'cubic-bezier(.2,.75,.2,1)'});}}, {threshold:.15});document.querySelectorAll('#projects .head,#materials .material-intro,#process .head,#faq .faq-intro,#quote .form').forEach(el=>reveal.observe(el))}
 </script></body></html>

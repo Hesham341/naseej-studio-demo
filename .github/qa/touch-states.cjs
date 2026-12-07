@@ -1,0 +1,188 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { chromium, webkit, devices } = require('playwright');
+const base = process.env.TOUCH_QA_URL || 'http://127.0.0.1:8765/';
+const cssGuard = ':where(:root:not([data-touch-pointer]))';
+const report = [];
+const wait = (page, ms=280) => page.waitForTimeout(ms);
+const style = (locator, prop) => locator.evaluate((e,p)=>getComputedStyle(e)[p],prop);
+const pressed = async (locator, expected='true') => assert.equal(await locator.getAttribute('aria-pressed'),expected);
+async function check(label, action) {
+  await action(); report.push(label); console.log('TOUCH PASS '+label);
+}
+async function setup(browser, options) {
+  const context=await browser.newContext({...options, reducedMotion:'reduce'});
+  await context.route(/https?:\/\/([^/]+\.)?(clarity\.ms|sentry\.io|sentry-cdn\.com|cloudflareinsights\.com|google-analytics\.com|googletagmanager\.com|wa\.me|whatsapp\.com)(\/|$)/i,r=>r.abort());
+  const page=await context.newPage();
+  page.setDefaultTimeout(10000);
+  await page.goto(base,{waitUntil:'domcontentloaded',timeout:30000});
+  await page.locator('#filters [data-filter]').first().waitFor();
+  return {context,page};
+}
+async function cssAudit(page) {
+  const rules=await page.evaluate(()=>{
+    const failures=[];let hover=0;
+    function walk(list, guarded=false) {
+      for(const rule of list) {
+        const condition=rule.conditionText||'';
+        const gate=guarded||(/(?:any-)?hover\s*:\s*hover/.test(condition)&&/(?:any-)?pointer\s*:\s*fine/.test(condition));
+        if(rule.selectorText?.includes(':hover')){
+          hover++;
+          if(!gate||!rule.selectorText.includes(':where(:root:not([data-touch-pointer]))'))failures.push(rule.selectorText);
+        }
+        if(rule.cssRules)walk(rule.cssRules,gate);
+      }
+    }
+    for(const sheet of document.styleSheets){try{walk(sheet.cssRules)}catch(_){}}
+    return {hover,failures};
+  });
+  assert(rules.hover>=29,JSON.stringify(rules));
+  assert.deepEqual(rules.failures,[]);
+}
+async function mobile(browser, name, options) {
+  const {context,page}=await setup(browser,options);
+  const $=s=>page.locator(s);
+  const tap=async s=>{
+    await $(s).first().tap();
+    await wait(page,100);
+    assert.equal(await $('html').getAttribute('data-touch-pointer'),'');
+    assert.equal(await $('button:active,a:active,summary:active').count(),0,'pressed state persisted after '+s);
+  };
+  const noRing=async s=>assert.equal(await style($(s).first(),'outlineStyle'),'none',s+' touch focus ring');
+  try {
+    await check(name+' CSS guard and tap highlight',async()=>{
+      await cssAudit(page);
+      assert.equal(await page.evaluate(()=>matchMedia('(pointer:coarse)').matches),true);
+      for(const s of ['#lang','#materialQuote','#faq summary','#extraDetails summary','#area','#notes']){
+        assert.match(await style($(s).first(),'webkitTapHighlightColor'),/rgba\(0,\s*0,\s*0,\s*0\)|transparent/);
+      }
+    });
+    await check(name+' language and mobile navigation',async()=>{
+      await tap('#lang');assert.equal(await $('html').getAttribute('lang'),'en');await noRing('#lang');
+      await tap('#lang');assert.equal(await $('html').getAttribute('lang'),'ar');
+      await tap('#menu');assert.equal(await $('#menu').getAttribute('aria-expanded'),'true');
+      await tap('#menu');await page.waitForFunction(()=>document.querySelector('#menu').getAttribute('aria-expanded')==='false');await noRing('#menu');
+    });
+    await check(name+' gallery filters rapid changes and selection',async()=>{
+      for(const k of ['kitchen','wardrobe','furniture','all','kitchen','all']){
+        const s='#filters [data-filter="'+k+'"]';await tap(s);await pressed($(s));await noRing(s);
+        assert.equal(await $('#filters [aria-pressed=true]').count(),1);
+      }
+    });
+    await check(name+' design dialog open close and focus restoration',async()=>{
+      for(let i=0;i<2;i++){
+        await tap('.card-action');await $('#detail').waitFor({state:'visible'});await noRing('#detail .dialog-close');
+        await tap('#detail .dialog-close');await $('#detail').waitFor({state:'hidden'});await noRing('.card-action');
+      }
+      await tap('.card-action');await $('#designQuote').waitFor();await tap('#designQuote');await $('#detail').waitFor({state:'hidden'});
+      await $('#removeDesign').waitFor();await tap('#removeDesign');assert.equal(await $('#designSelection').isVisible(),false);
+    });
+    await check(name+' swatches finishes saved selection and repeat tap',async()=>{
+      await tap('[data-wood="1"]');await pressed($('[data-wood="1"]'));await noRing('[data-wood="1"]');
+      await tap('[data-finish="satin"]');await pressed($('[data-finish="satin"]'));await noRing('[data-finish="satin"]');
+      await tap('#materialQuote');assert.equal(await $('#materialQuote').getAttribute('data-saved'),'true');
+      await wait(page,350);
+      const saved=await style($('#materialQuote'),'backgroundColor');
+      assert.equal(saved,'rgb(226, 233, 216)');
+      for(let i=0;i<3;i++){
+        await tap('#materialQuote');await wait(page,350);
+        assert.equal(await style($('#materialQuote'),'backgroundColor'),saved);await noRing('#materialQuote');
+      }
+      await pressed($('#quoteWoods [data-quote-wood="1"]'));
+      await tap('[data-quote-wood="0"]');await pressed($('[data-quote-wood="0"]'));
+      await pressed($('[data-quote-wood="1"]'),'false');
+      await noRing('[data-quote-wood="0"]');
+      await tap('[data-quote-finish="gloss"]');await pressed($('[data-quote-finish="gloss"]'));await noRing('[data-quote-finish="gloss"]');
+      await tap('[data-quote-wood="0"]');await pressed($('[data-quote-wood="0"]'),'false');
+    });
+    await check(name+' FAQ and extra details retain true open state',async()=>{
+      await tap('#faq details:nth-child(1) summary');assert.equal(await $('#faq details:nth-child(1)').getAttribute('open'),'');await noRing('#faq details:nth-child(1) summary');
+      await tap('#faq details:nth-child(2) summary');assert.equal(await $('#faq details:nth-child(2)').getAttribute('open'),'');assert.equal(await $('#faq details:nth-child(1)').getAttribute('open'),null);
+      await tap('#faq details:nth-child(2) summary');assert.equal(await $('#faq details:nth-child(2)').getAttribute('open'),null);
+      await tap('#extraDetails summary');assert.equal(await $('#extraDetails').getAttribute('open'),'');await noRing('#extraDetails summary');
+      await tap('#notes');await $('#notes').fill('QA example only');assert.equal(await $('#notes').inputValue(),'QA example only');
+      await tap('#extraDetails summary');
+    });
+    await check(name+' quote choices and local WhatsApp preview',async()=>{
+      for(const k of ['visit','estimate']){const s='#requestChoices [data-choice="'+k+'"]';await tap(s);await pressed($(s));await noRing(s)}
+      await tap('#typeChoices [data-choice="other"]');await $('#otherProject').fill('QA only');
+      await tap('#typeChoices [data-choice="kitchen"]');await pressed($('#typeChoices [data-choice="kitchen"]'));await noRing('#typeChoices [data-choice="kitchen"]');
+      await $('#area').selectOption('amman');
+      await $('#dimensionPreset').selectOption('custom');await $('#dimensions').fill('3.5');await $('#dimensionWidth').fill('4');
+      await tap('#form button[type=submit]');await $('#result').waitFor({state:'visible'});await noRing('#closeRequest');
+      assert((await $('#message').inputValue()).length>10);
+      assert.match(await $('#wa').getAttribute('href'),/wa\.me|whatsapp\.com/);
+      await tap('#editRequest');await $('#result').waitFor({state:'hidden'});await noRing('#form button[type=submit]');
+      await tap('#form button[type=submit]');await $('#result').waitFor({state:'visible'});await tap('#closeRequest');await $('#result').waitFor({state:'hidden'});
+    });
+    await check(name+' keyboard recovery after touch',async()=>{
+      await tap('#lang');await page.keyboard.press('Tab');
+      assert.equal(await $('html').getAttribute('data-touch-focus'),null);
+      assert(await page.evaluate(()=>document.activeElement.matches(':focus-visible')));
+      assert.notEqual(await page.evaluate(()=>getComputedStyle(document.activeElement).outlineStyle),'none');
+    });
+  } finally {await context.close()}
+}
+async function desktop(browser) {
+  const {context,page}=await setup(browser,{viewport:{width:1440,height:900}});
+  try {
+    await check('desktop mouse hover and keyboard focus',async()=>{
+      await cssAudit(page);
+      assert(await page.evaluate(()=>matchMedia('(hover:hover) and (pointer:fine)').matches));
+      const b=page.locator('#materialQuote');await b.click();await b.scrollIntoViewIfNeeded();await page.mouse.move(0,0);await wait(page,350);
+      assert.equal(await style(b,'backgroundColor'),'rgb(226, 233, 216)');
+      await b.hover();await wait(page,350);assert.equal(await style(b,'backgroundColor'),'rgb(241, 244, 233)');
+      await page.mouse.move(0,0);await wait(page,350);assert.equal(await style(b,'backgroundColor'),'rgb(226, 233, 216)');
+      await page.locator('#lang').focus();await page.keyboard.press('Tab');
+      assert(await page.evaluate(()=>document.activeElement.matches(':focus-visible')));
+      assert.notEqual(await page.evaluate(()=>getComputedStyle(document.activeElement).outlineStyle),'none');
+    });
+  }finally{await context.close()}
+}
+async function hybrid(browser) {
+  const {context,page}=await setup(browser,{viewport:{width:1440,height:900},hasTouch:true});
+  try {
+    await check('hybrid touch, mouse recovery and cancel/scroll',async()=>{
+      const root=page.locator('html'),b=page.locator('#lang');
+      await b.tap();assert.equal(await root.getAttribute('data-touch-pointer'),'');
+      await page.mouse.move(100,120);assert.equal(await root.getAttribute('data-touch-pointer'),null);
+      await b.tap();assert.equal(await root.getAttribute('data-touch-pointer'),'');
+      await page.keyboard.press('Tab');assert.equal(await root.getAttribute('data-touch-focus'),null);assert.equal(await root.getAttribute('data-touch-pointer'),'');
+      const cdp=await context.newCDPSession(page),target=page.locator('#filters [data-filter="kitchen"]');
+      await target.scrollIntoViewIfNeeded();const box=await target.boundingBox();assert(box);
+      const x=Math.round(box.x+box.width/2),y=Math.round(box.y+box.height/2);
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+45}]});
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+      await wait(page,350);
+      assert.equal(await page.locator('button:active,a:active,summary:active').count(),0);
+      assert.equal(await target.getAttribute('aria-pressed'),'false','cancel changed selection');
+      await target.tap();await pressed(target);
+    });
+  }finally{await context.close()}
+}
+(async()=>{
+  // A live test must be against this checkout, not an older cached deployment.
+  if(process.env.TOUCH_QA_URL && process.env.TOUCH_QA_SOURCE){
+    const source=fs.readFileSync(process.env.TOUCH_QA_SOURCE,'utf8').match(/<style>([\s\S]*?)<\/style>/)[1];
+    let matched=false;
+    for(let i=0;i<18;i++){
+      try{
+        const response=await fetch(base,{cache:'no-store'});const html=await response.text();
+        matched=response.ok&&html.includes(source)&&html.includes("root.setAttribute('data-touch-pointer', '')");
+      }catch(_){}
+      if(matched)break;
+      await new Promise(r=>setTimeout(r,5000));
+    }
+    assert(matched,'Production did not serve expected checkout CSS and modality script');
+  }
+  const c=await chromium.launch();
+  try{
+    await mobile(c,'Android Chromium (Galaxy-size emulation)',{...devices['Galaxy S9+'],viewport:{width:360,height:780}});
+    await desktop(c);
+    await hybrid(c);
+  }finally{await c.close()}
+  const w=await webkit.launch();
+  try{await mobile(w,'iOS WebKit (iPhone 13 emulation)',devices['iPhone 13'])}finally{await w.close()}
+  if(process.env.TOUCH_QA_REPORT)fs.writeFileSync(process.env.TOUCH_QA_REPORT,JSON.stringify({url:base,passed:report},null,2));
+})().catch(e=>{console.error('TOUCH FAIL',e);process.exitCode=1});

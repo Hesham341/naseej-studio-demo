@@ -143,6 +143,18 @@ jobs:
           })().catch(error=>{ console.error(error); process.exitCode=1; });
           JS
           node check.cjs
+      - name: Run touch-state regression (Android, iOS, mouse and hybrid)
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/website-qa/node_modules/.bin/playwright" install --with-deps webkit
+          NODE_PATH="$RUNNER_TEMP/website-qa/node_modules" TOUCH_QA_REPORT="$RUNNER_TEMP/website-qa/results/touch-states.json" node "$GITHUB_WORKSPACE/.github/qa/touch-states.cjs"
+      - name: Verify deployed touch interactions
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          NODE_PATH="$RUNNER_TEMP/website-qa/node_modules" TOUCH_QA_URL="https://hesham-naseej.pages.dev/?clarity=off&qa=$GITHUB_SHA" TOUCH_QA_SOURCE="$GITHUB_WORKSPACE/index.html" TOUCH_QA_REPORT="$RUNNER_TEMP/website-qa/results/touch-live.json" node "$GITHUB_WORKSPACE/.github/qa/touch-states.cjs"
       - name: Compare screenshots with previous main run
         if: always() && !cancelled() && github.ref == 'refs/heads/main'
         continue-on-error: true

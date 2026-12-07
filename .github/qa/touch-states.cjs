@@ -1,8 +1,11 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path');
 const { chromium, webkit, devices } = require('playwright');
 const base = process.env.TOUCH_QA_URL || 'http://127.0.0.1:8765/';
 const report = [];
+const evidence=process.env.TOUCH_QA_REPORT?path.dirname(process.env.TOUCH_QA_REPORT):null;
+const visualMetrics=[];
 const wait = (page, ms=280) => page.waitForTimeout(ms);
 const style = (locator, prop) => locator.evaluate((e,p)=>getComputedStyle(e)[p],prop);
 const pressed = async (locator, expected='true') => assert.equal(await locator.getAttribute('aria-pressed'),expected);
@@ -10,12 +13,13 @@ async function check(label, action) {
   await action(); report.push(label); console.log('TOUCH PASS '+label);
 }
 async function setup(browser, options) {
-  const context=await browser.newContext({...options, reducedMotion:'reduce'});
+  const context=await browser.newContext({reducedMotion:'reduce',...options});
   await context.route(/https?:\/\/([^/]+\.)?(clarity\.ms|sentry\.io|sentry-cdn\.com|cloudflareinsights\.com|google-analytics\.com|googletagmanager\.com|wa\.me|whatsapp\.com)(\/|$)/i,r=>r.abort());
   const page=await context.newPage();
   page.setDefaultTimeout(10000);
   await page.goto(base,{waitUntil:'domcontentloaded',timeout:30000});
   await page.locator('#filters [data-filter]').first().waitFor();
+  await page.waitForFunction(()=>document.readyState==='complete');
   return {context,page};
 }
 async function cssAudit(page) {
@@ -51,6 +55,9 @@ async function mobile(browser, name, options) {
   try {
     await check(name+' CSS guard and tap highlight',async()=>{
       await cssAudit(page);
+      const broken=await page.evaluate(()=>[...document.images].filter(e=>e.complete&&!e.naturalWidth).map(e=>({id:e.id,src:e.getAttribute('src'),hidden:!e.getClientRects().length})));
+      assert.deepEqual(broken,[],'Loaded image audit: '+JSON.stringify(broken));
+      assert.equal(await $('#designThumb').count(),0,'inactive design has a sourceless thumbnail');
       assert.equal(await page.evaluate(()=>matchMedia('(pointer:coarse)').matches),true);
       for(const s of ['#lang','#materialQuote','#faq summary','#extraDetails summary','#area','#notes']){
         assert.match(await style($(s).first(),'webkitTapHighlightColor'),/rgba\(0,\s*0,\s*0,\s*0\)|transparent/);
@@ -80,7 +87,10 @@ async function mobile(browser, name, options) {
         assert(Math.abs(await page.evaluate(()=>scrollY)-before)<4,'modal close moved the page');
       }
       await tap('.card-action');await $('#designQuote').waitFor();await tap('#designQuote');await $('#detail').waitFor({state:'hidden'});
-      await $('#removeDesign').waitFor();await tap('#removeDesign');assert.equal(await $('#designSelection').isVisible(),false);
+      await $('#removeDesign').waitFor();
+      await $('#designThumb').waitFor();await page.waitForFunction(()=>document.querySelector('#designThumb')?.naturalWidth>0);
+      await tap('#removeDesign');assert.equal(await $('#designSelection').isVisible(),false);
+      assert.equal(await $('#designThumb').count(),0);
     });
     await check(name+' swatches finishes saved selection and repeat tap',async()=>{
       await tap('[data-wood="1"]');await pressed($('[data-wood="1"]'));await noRing('[data-wood="1"]');
@@ -206,6 +216,56 @@ async function hybrid(browser) {
     });
   }finally{await context.close()}
 }
+
+async function visualAudit(browser){
+  const {context,page}=await setup(browser,{...devices['Galaxy S9+'],viewport:{width:360,height:649},deviceScaleFactor:1,reducedMotion:'no-preference'});
+  const $=s=>page.locator(s);
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  try{
+    await check('normal-motion mobile visual review, narrow widths and both languages',async()=>{
+      for(const [width,height] of [[320,568],[360,649],[430,932]]){
+        await page.setViewportSize({width,height});
+        for(const lang of ['ar','en']){
+          if(await $('html').getAttribute('lang')!==lang)await $('#lang').tap();
+          await page.waitForFunction(l=>document.documentElement.lang===l,lang);
+          await wait(page,1000);
+          const m=await page.evaluate(()=>({lang:document.documentElement.lang,width:innerWidth,height:innerHeight,scroll:document.documentElement.scrollWidth,h1:document.querySelector('h1').getBoundingClientRect().toJSON(),cta:[...document.querySelectorAll('.hero .btn')].map(e=>e.getBoundingClientRect().toJSON())}));
+          assert(m.scroll<=m.width+1,JSON.stringify(m));assert(m.h1.width<=m.width&&m.h1.height>0);
+          visualMetrics.push({lang,width,height,heroHeight:m.h1.height,ctaBottom:m.cta.map(r=>Math.round(r.bottom)),overflow:m.scroll-m.width});
+        }
+      }
+      await page.setViewportSize({width:360,height:649});
+      for(const lang of ['ar','en']){
+        if(await $('html').getAttribute('lang')!==lang)await $('#lang').tap();
+        await page.waitForFunction(l=>document.documentElement.lang===l,lang);
+        // Trigger lazy images and let normal reveal animations settle.
+        for(const img of await page.locator('#cards img').all())await img.scrollIntoViewIfNeeded();
+        await page.waitForFunction(()=>[...document.querySelectorAll('#cards img')].every(i=>i.complete&&i.naturalWidth>0));
+        for(const selector of ['#process','#materials','#faq','#quote']){await $(selector).scrollIntoViewIfNeeded();await wait(page,350)}
+        await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));await wait(page,1000);
+        if(evidence)await page.screenshot({path:path.join(evidence,'mobile-'+lang+'-full.png'),fullPage:true,scale:'css'});
+      }
+      assert.deepEqual(errors,[]);
+    });
+    await check('normal-motion modal and scroll restoration',async()=>{
+      const card=$('.card-action').first();await card.scrollIntoViewIfNeeded();await wait(page,200);
+      const before=await page.evaluate(()=>scrollY);
+      await card.tap();await $('#detail').waitFor();await wait(page,650);
+      assert.equal(await page.evaluate(()=>document.body.style.position),'fixed');
+      if(evidence)await page.screenshot({path:path.join(evidence,'mobile-design-dialog.png'),scale:'css'});
+      await $('#detail .dialog-close').tap();await $('#detail').waitFor({state:'hidden'});await wait(page,500);
+      assert(Math.abs(await page.evaluate(()=>scrollY)-before)<5,'normal-motion modal changed scroll position');
+    });
+    await check('offline interaction after load and online draft recovery',async()=>{
+      await context.setOffline(true);
+      await $('#filters [data-filter="kitchen"]').tap();await pressed($('#filters [data-filter="kitchen"]'));
+      await $('#requestChoices [data-choice="estimate"]').tap();await pressed($('#requestChoices [data-choice="estimate"]'));
+      await context.setOffline(false);
+      await page.reload({waitUntil:'domcontentloaded'});await pressed($('#requestChoices [data-choice="estimate"]'));
+    });
+  }finally{await context.setOffline(false);await context.close()}
+}
+
 (async()=>{
   // A live test must be against this checkout, not an older cached deployment.
   if(process.env.TOUCH_QA_URL && process.env.TOUCH_QA_SOURCE){
@@ -226,9 +286,10 @@ async function hybrid(browser) {
     await mobile(c,'Android Chromium (Galaxy-size emulation)',{...devices['Galaxy S9+'],viewport:{width:360,height:780}});
     await desktop(c);
     await hybrid(c);
+    await visualAudit(c);
   }finally{await c.close()}
   const w=await webkit.launch();
   try{await mobile(w,'iOS WebKit (iPhone 13 emulation)',devices['iPhone 13'])}finally{await w.close()}
   })().catch(e=>{console.error('TOUCH FAIL',e);process.exitCode=1}).finally(()=>{
-  if(process.env.TOUCH_QA_REPORT)fs.writeFileSync(process.env.TOUCH_QA_REPORT,JSON.stringify({url:base,passed:report,status:process.exitCode?'failed':'passed'},null,2));
+  if(process.env.TOUCH_QA_REPORT)fs.writeFileSync(process.env.TOUCH_QA_REPORT,JSON.stringify({url:base,passed:report,visualMetrics,status:process.exitCode?'failed':'passed'},null,2));
 });

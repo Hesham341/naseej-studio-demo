@@ -296,6 +296,11 @@ button,.navlinks a,.field select,.field select option,.field input,.field textar
 #faq .faq-list details.faq-closing{border-color:#ddd5c7}
 #faq .faq-list summary:focus-visible{outline:3px solid #795b3e;outline-offset:-4px;border-radius:14px}
 @media(prefers-reduced-motion:reduce){#faq .faq-list summary>span:first-child{transition:none}}
+
+/* Keep the outgoing answer visible only during its collapse, while native open state remains exclusive. */
+#faq .faq-list details.faq-closing::details-content{content-visibility:visible}
+#faq .faq-list details.faq-closing .faq-answer{pointer-events:none}
+#faq .faq-list{overflow-anchor:none}
 </style><!-- Microsoft Clarity: ?clarity=off saves an opt-out on this browser for this site. -->
     <!-- Sentry: production-only, error-only; no visitor identity, replay or tracing. -->
   <script>
@@ -578,32 +583,43 @@ function refreshJourney(){
   if(!motionReduced()&&'IntersectionObserver'in window){journeyObserver=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){playJourney();journeyObserver.disconnect()}},{threshold:.18});journeyObserver.observe(stepGrid)}
 }
 refreshJourney();let resizeTimer,journeyWidth=window.innerWidth;window.addEventListener('resize',()=>{if(window.innerWidth===journeyWidth)return;journeyWidth=window.innerWidth;clearTimeout(resizeTimer);resizeTimer=setTimeout(refreshJourney,120)});document.fonts?.ready.then(measureJourney);
-/* Exclusive FAQ accordion: native semantics, reversible transitions and a single highlighted question. */
+/* Exclusive FAQ: animate outgoing and incoming panels from the same layout snapshot. */
 const faqPanels=[...document.querySelectorAll('#faqList details')];
-const faqState=new Map(faqPanels.map(d=>[d,{animation:null,target:d.open}]));
-function resetFaq(d,open=false){
-  const state=faqState.get(d);state.animation?.cancel();state.animation=null;state.target=open;
-  d.style.removeProperty('height');d.style.removeProperty('overflow');
-  d.classList.remove('faq-expanded','faq-closing');d.open=open;
+const faqAnimations=new Map();
+function clearFaqMotion(panel){
+  const effects=faqAnimations.get(panel);
+  faqAnimations.delete(panel);
+  if(effects){effects.height.cancel();effects.fade?.cancel()}
+  panel.style.removeProperty('height');panel.style.removeProperty('overflow');
+  panel.classList.remove('faq-expanded','faq-closing');
 }
-for(const d of faqPanels){
-  const summary=d.querySelector('summary'),state=faqState.get(d);
-  summary.addEventListener('click',e=>{
-    e.preventDefault();
-    const target=!state.target;
-    if(target)for(const other of faqPanels)if(other!==d)resetFaq(other);
-    if(motionReduced()||!Element.prototype.animate){resetFaq(d,target);return}
-    const from=d.getBoundingClientRect().height;
-    state.animation?.cancel();state.animation=null;state.target=target;
-    d.open=true;d.classList.toggle('faq-expanded',target);d.classList.toggle('faq-closing',!target);
-    d.style.height='auto';
-    const to=target?d.getBoundingClientRect().height:summary.getBoundingClientRect().height+2;
-    d.style.overflow='hidden';d.style.height=from+'px';
-    const animation=d.animate([{height:from+'px'},{height:to+'px'}],{duration:300,easing:'cubic-bezier(.22,.75,.25,1)',fill:'forwards'});
-    state.animation=animation;
-    animation.onfinish=()=>{if(state.animation===animation)resetFaq(d,target)};
+function switchFaq(clicked){
+  const next=clicked.open?null:clicked;
+  if(motionReduced()||!Element.prototype.animate){
+    faqPanels.forEach(panel=>{clearFaqMotion(panel);panel.open=panel===next});return;
+  }
+  const snapshots=faqPanels.map(panel=>{
+    const answer=panel.querySelector('.faq-answer'),visible=panel.open||panel.classList.contains('faq-closing');
+    return {panel,answer,visible,height:panel.getBoundingClientRect().height,opacity:visible?Number(getComputedStyle(answer).opacity):0};
   });
-  d.addEventListener('toggle',()=>{if(!d.open&&state.target)resetFaq(d);else if(d.open&&!state.animation)state.target=true});
+  faqPanels.forEach(clearFaqMotion);
+  faqPanels.forEach(panel=>{if(panel!==next)panel.open=false});
+  if(next)next.open=true;
+  const sharedStart=document.timeline.currentTime;
+  for(const s of snapshots){
+    const {panel,answer}=s,opening=panel===next;
+    const to=panel.getBoundingClientRect().height;
+    if(Math.abs(to-s.height)<.5)continue;
+    panel.classList.toggle('faq-expanded',opening);
+    panel.classList.toggle('faq-closing',!opening);
+    panel.style.height=s.height+'px';panel.style.overflow='hidden';
+    const height=panel.animate([{height:s.height+'px'},{height:to+'px'}],{duration:320,easing:'cubic-bezier(.25,.7,.25,1)',fill:'both'});
+    const fade=answer.animate([{opacity:s.opacity},{opacity:opening?1:0}],{duration:320,easing:'ease-in-out',fill:'both'});
+    const effects={height,fade};faqAnimations.set(panel,effects);
+    if(sharedStart!==null){height.startTime=sharedStart;fade.startTime=sharedStart}
+    height.onfinish=()=>{if(faqAnimations.get(panel)===effects)clearFaqMotion(panel)};
+  }
 }
+for(const panel of faqPanels)panel.querySelector('summary').addEventListener('click',e=>{e.preventDefault();switchFaq(panel)});
 if(!motionReduced()&&'IntersectionObserver' in window&&Element.prototype.animate){const reveal=new IntersectionObserver(entries=>{for(const e of entries){if(!e.isIntersecting)continue;reveal.unobserve(e.target);e.target.animate([{transform:'translateY(10px)',opacity:.72},{transform:'translateY(0)',opacity:1}],{duration:700,easing:'cubic-bezier(.2,.75,.2,1)'});}}, {threshold:.15});document.querySelectorAll('#projects .head,#materials .material-intro,#process .head,#faq .faq-intro,#quote .form').forEach(el=>reveal.observe(el))}
 </script></body></html>

@@ -74,7 +74,7 @@ jobs:
               for (const [name, options] of [['desktop', {viewport:{width:1440,height:900}}], ['mobile', {...devices['Galaxy S9+'], viewport:{width:360,height:800}}]]) {
                 const context = await browser.newContext({...options, reducedMotion:'reduce'});
                 // Do not generate analytics sessions or send real enquiries.
-                await context.route(/https?:\/\/([^/]+\.)?(clarity\.ms|google-analytics\.com|googletagmanager\.com|wa\.me|whatsapp\.com|sentry\.io)(\/|$)/i, route => route.abort());
+                await context.route(/https?:\/\/([^/]+\.)?(clarity\.ms|google-analytics\.com|googletagmanager\.com|wa\.me|whatsapp\.com|sentry\.io|sentry-cdn\.com|cloudflareinsights\.com)(\/|$)/i, route => route.abort());
                 const page = await context.newPage();
                 page.setDefaultTimeout(8000);
                 const errors = [], failedAssets = [];
@@ -156,7 +156,7 @@ jobs:
           set -euo pipefail
           NODE_PATH="$RUNNER_TEMP/website-qa/node_modules" TOUCH_QA_URL="https://hesham-naseej.pages.dev/?clarity=off&qa=$GITHUB_SHA" TOUCH_QA_SOURCE="$GITHUB_WORKSPACE/index.html" TOUCH_QA_REPORT="$RUNNER_TEMP/website-qa/results/touch-live.json" node "$GITHUB_WORKSPACE/.github/qa/touch-states.cjs"
       - name: Compare screenshots with previous main run
-        if: always() && !cancelled() && github.ref == 'refs/heads/main'
+        if: always() && !cancelled()
         continue-on-error: true
         timeout-minutes: 4
         env:

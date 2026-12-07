@@ -2,7 +2,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { chromium, webkit, devices } = require('playwright');
 const base = process.env.TOUCH_QA_URL || 'http://127.0.0.1:8765/';
-const cssGuard = ':where(:root:not([data-touch-pointer]))';
 const report = [];
 const wait = (page, ms=280) => page.waitForTimeout(ms);
 const style = (locator, prop) => locator.evaluate((e,p)=>getComputedStyle(e)[p],prop);
@@ -71,8 +70,14 @@ async function mobile(browser, name, options) {
     });
     await check(name+' design dialog open close and focus restoration',async()=>{
       for(let i=0;i<2;i++){
+        await $('.card-action').first().scrollIntoViewIfNeeded();
+        const before=await page.evaluate(()=>scrollY);
         await tap('.card-action');await $('#detail').waitFor({state:'visible'});await noRing('#detail .dialog-close');
-        await tap('#detail .dialog-close');await $('#detail').waitFor({state:'hidden'});await noRing('.card-action');
+        assert.equal(await page.evaluate(()=>document.body.style.position),'fixed');
+        if(i===0) await tap('#detail .dialog-close');else await page.goBack();
+        await $('#detail').waitFor({state:'hidden'});await noRing('.card-action');
+        assert.equal(await page.evaluate(()=>document.body.style.position),'');
+        assert(Math.abs(await page.evaluate(()=>scrollY)-before)<4,'modal close moved the page');
       }
       await tap('.card-action');await $('#designQuote').waitFor();await tap('#designQuote');await $('#detail').waitFor({state:'hidden'});
       await $('#removeDesign').waitFor();await tap('#removeDesign');assert.equal(await $('#designSelection').isVisible(),false);
@@ -104,16 +109,54 @@ async function mobile(browser, name, options) {
       await tap('#extraDetails summary');
     });
     await check(name+' quote choices and local WhatsApp preview',async()=>{
+      await tap('#form button[type=submit]');
+      assert.equal(await $('#result').isVisible(),false);
+      assert(await $('#form [aria-invalid=true]').count()>0,'empty request has no validation feedback');
       for(const k of ['visit','estimate']){const s='#requestChoices [data-choice="'+k+'"]';await tap(s);await pressed($(s));await noRing(s)}
       await tap('#typeChoices [data-choice="other"]');await $('#otherProject').fill('QA only');
       await tap('#typeChoices [data-choice="kitchen"]');await pressed($('#typeChoices [data-choice="kitchen"]'));await noRing('#typeChoices [data-choice="kitchen"]');
       await $('#area').selectOption('amman');
       await $('#dimensionPreset').selectOption('custom');await $('#dimensions').fill('3.5');await $('#dimensionWidth').fill('4');
+      await tap('#lang');assert.equal(await $('html').getAttribute('lang'),'en');
+      assert.equal(await $('html').getAttribute('dir'),'ltr');assert.equal(await $('#area').inputValue(),'amman');
+      assert.equal(await $('#dimensions').inputValue(),'3.5');await pressed($('#typeChoices [data-choice="kitchen"]'));
+      await tap('#lang');assert.equal(await $('html').getAttribute('dir'),'rtl');
+      await page.reload({waitUntil:'domcontentloaded'});await $('#typeChoices [data-choice="kitchen"]').waitFor();
+      assert.equal(await $('#area').inputValue(),'amman');assert.equal(await $('#dimensions').inputValue(),'3.5');
       await tap('#form button[type=submit]');await $('#result').waitFor({state:'visible'});await noRing('#closeRequest');
       assert((await $('#message').inputValue()).length>10);
       assert.match(await $('#wa').getAttribute('href'),/wa\.me|whatsapp\.com/);
+      const original=await $('#message').inputValue();
+      assert.equal(await style($('#message'),'fontSize'),'16px');
+      await $('#message').fill(Array.from({length:35},(_,i)=>'QA line '+i+' — تجربة نص طويل').join('\n'));
+      assert(await $('#message').evaluate(e=>e.scrollHeight>e.clientHeight),'long message is not scrollable');
+      await $('#message').evaluate(e=>{e.scrollTop=0});
+      await $('#message').scrollIntoViewIfNeeded();
+      // CDP actual touch swipe on Chromium; WebKit uses wheel input for its scrollability check.
+      const box=await $('#message').boundingBox();
+      if(name.startsWith('Android')){
+        const cdp=await context.newCDPSession(page),x=Math.round(box.x+box.width/2),y=Math.round(box.y+box.height*.7);
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+        for(let d=12;d<=72;d+=12){await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y-d}]});await wait(page,16)}
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      }else{
+        await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.wheel(0,120);
+      }
+      await wait(page,450);
+      assert(await $('#message').evaluate(e=>e.scrollTop>0),'long message did not scroll');
+      assert.equal(await page.evaluate(()=>document.body.style.position),'fixed');
+      await $('#message').fill('');assert.equal(await $('#wa').getAttribute('aria-disabled'),'true');
+      await $('#message').fill(original);assert.equal(await $('#wa').getAttribute('aria-disabled'),null);
       await tap('#editRequest');await $('#result').waitFor({state:'hidden'});await noRing('#form button[type=submit]');
       await tap('#form button[type=submit]');await $('#result').waitFor({state:'visible'});await tap('#closeRequest');await $('#result').waitFor({state:'hidden'});
+    });
+    await check(name+' responsive overflow and touch targets in both languages',async()=>{
+      for(let i=0;i<2;i++){
+        const metrics=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,
+          undersize:[...document.querySelectorAll('button:not([disabled]),#faq summary,#extraDetails summary')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility==='visible'&&(r.width<24||r.height<24)}).map(e=>e.id||e.className)}));
+        assert(metrics.scroll<=metrics.width+1,JSON.stringify(metrics));assert.deepEqual(metrics.undersize,[]);
+        await tap('#lang');
+      }
     });
     await check(name+' keyboard recovery after touch',async()=>{
       await tap('#lang');await page.keyboard.press('Tab');
@@ -145,7 +188,9 @@ async function hybrid(browser) {
     await check('hybrid touch, mouse recovery and cancel/scroll',async()=>{
       const root=page.locator('html'),b=page.locator('#lang');
       await b.tap();assert.equal(await root.getAttribute('data-touch-pointer'),'');
-      await page.mouse.move(100,120);assert.equal(await root.getAttribute('data-touch-pointer'),null);
+      await page.evaluate(()=>document.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',clientX:12,clientY:12,bubbles:true})));
+      assert.equal(await root.getAttribute('data-touch-pointer'),'','compatibility mouse movement restored hover');
+      await wait(page,450);await page.mouse.move(100,120);assert.equal(await root.getAttribute('data-touch-pointer'),null);
       await b.tap();assert.equal(await root.getAttribute('data-touch-pointer'),'');
       await page.keyboard.press('Tab');assert.equal(await root.getAttribute('data-touch-focus'),null);assert.equal(await root.getAttribute('data-touch-pointer'),'');
       const cdp=await context.newCDPSession(page),target=page.locator('#filters [data-filter="kitchen"]');
@@ -184,5 +229,6 @@ async function hybrid(browser) {
   }finally{await c.close()}
   const w=await webkit.launch();
   try{await mobile(w,'iOS WebKit (iPhone 13 emulation)',devices['iPhone 13'])}finally{await w.close()}
-  if(process.env.TOUCH_QA_REPORT)fs.writeFileSync(process.env.TOUCH_QA_REPORT,JSON.stringify({url:base,passed:report},null,2));
-})().catch(e=>{console.error('TOUCH FAIL',e);process.exitCode=1});
+  })().catch(e=>{console.error('TOUCH FAIL',e);process.exitCode=1}).finally(()=>{
+  if(process.env.TOUCH_QA_REPORT)fs.writeFileSync(process.env.TOUCH_QA_REPORT,JSON.stringify({url:base,passed:report,status:process.exitCode?'failed':'passed'},null,2));
+});

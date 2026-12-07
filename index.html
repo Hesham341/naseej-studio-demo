@@ -418,28 +418,43 @@ html{scrollbar-gutter:stable}
 /* Programmatic focus remains available, but touch-only activation must not paint a keyboard ring.
    Inputs and native selects retain their focus indication; keyboard input restores the ring. */
 :where(:root[data-touch-focus]) :is(button,a,summary,[tabindex="-1"]):focus-visible:not(input,textarea,select,[contenteditable]){outline:none!important}
+/* Keep editable controls readable and avoid automatic iOS focus zoom on phones. */
+@media (max-width:800px) {
+  .field input,.field textarea,.field select,.request-body textarea.preview{font-size:16px}
+}
 </style><script>
 (() => {
   const root = document.documentElement;
-  const mouse = event => event.pointerType === 'mouse';
+  let lastTouch = -Infinity, lastMouse = null;
+  const options = {capture:true, passive:true};
   const clearPointer = () => root.removeAttribute('data-touch-pointer');
   const clearFocus = () => root.removeAttribute('data-touch-focus');
-  document.addEventListener('pointerdown', event => {
-    if (event.pointerType === 'touch' || event.pointerType === 'pen') {
-      root.setAttribute('data-touch-pointer', '');
-      root.setAttribute('data-touch-focus', '');
-    } else if (mouse(event)) {
-      clearPointer();
-      clearFocus();
-    }
-  }, {capture:true, passive:true});
-  // Compatibility mouse events from a tap are not pointermove events.
-  // Keep the touch modality after release/cancel until genuine mouse input.
-  document.addEventListener('pointermove', event => {
-    if (mouse(event) && root.hasAttribute('data-touch-pointer')) clearPointer();
-  }, {capture:true, passive:true});
-  document.addEventListener('keydown', event => {
-    if (!['Shift','Control','Alt','Meta'].includes(event.key)) clearFocus();
+  const touch = () => {
+    lastTouch = performance.now();
+    root.setAttribute('data-touch-pointer', '');
+    root.setAttribute('data-touch-focus', '');
+  };
+  const isTouch = e => e.pointerType === 'touch' || e.pointerType === 'pen';
+  const realMouse = e => e.pointerType === 'mouse' && !e.sourceCapabilities?.firesTouchEvents && performance.now() - lastTouch > 400;
+  // Safari and hybrid browsers can synthesize mouse input immediately after a tap.
+  document.addEventListener('touchstart', touch, options);
+  for (const type of ['touchend','touchcancel']) document.addEventListener(type, () => {lastTouch=performance.now()}, options);
+  document.addEventListener('pointerdown', e => {
+    if (isTouch(e)) touch();
+    else if (realMouse(e)) {clearPointer(); clearFocus()}
+  }, options);
+  document.addEventListener('pointermove', e => {
+    if (isTouch(e)) {lastTouch=performance.now(); return}
+    if (e.pointerType !== 'mouse' || e.sourceCapabilities?.firesTouchEvents) return;
+    const moved = !lastMouse || lastMouse.x !== e.clientX || lastMouse.y !== e.clientY;
+    lastMouse = {x:e.clientX,y:e.clientY};
+    if (moved && realMouse(e)) clearPointer();
+  }, options);
+  for (const type of ['pointerup','pointercancel','lostpointercapture']) {
+    document.addEventListener(type, e => {if(isTouch(e))lastTouch=performance.now()}, options);
+  }
+  document.addEventListener('keydown', e => {
+    if (!['Shift','Control','Alt','Meta'].includes(e.key)) clearFocus();
   }, {capture:true});
 })();
 </script><!-- Microsoft Clarity: ?clarity=off saves an opt-out on this browser for this site. -->

@@ -353,8 +353,6 @@ img[data-fallback=true]{object-fit:cover}
 
 /* Final mobile and flow polish. */
 .menu-icon .menu-line{transform-box:view-box;transform-origin:12px 12px;transition:transform .32s cubic-bezier(.2,.75,.2,1),opacity .2s ease}
-.menu[aria-expanded=true] .menu-line-top{transform:translateY(6px) rotate(45deg) translateY(-6px)}
-.menu[aria-expanded=true] .menu-line-bottom{transform:translateY(-6px) rotate(-45deg) translateY(6px)}
 /* Rotate the lines around their own centres, then bring them to the middle. */
 .menu-icon .menu-line-top{transform-origin:12px 6px}
 .menu-icon .menu-line-bottom{transform-origin:12px 18px}
@@ -370,9 +368,9 @@ img[data-fallback=true]{object-fit:cover}
 #detail .spec-value{display:flex;justify-content:space-between;align-items:center;gap:10px;min-width:0}
 #detail .spec-value span{font-size:.77rem;color:#586357;flex:none}
 #detail .spec-value strong{font-size:.87rem;font-weight:600;text-align:end;overflow-wrap:anywhere}
-#detail .design-action{padding-top:14px}
+#detail .design-action{padding-top:14px;position:sticky;bottom:0;z-index:9;background:var(--paper)}
 #detail .design-action .btn{width:100%;min-height:46px}
-#detail .detailgrid img{border-radius:10px}
+#detail .detailgrid img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:10px;max-height:52dvh}
 #detail .notice{margin:10px 0 0;line-height:1.45}
 .design-change-notice,.material-added-notice{font-size:.84rem;line-height:1.5;margin:8px 0 4px;padding:9px 11px;border-radius:8px;color:#35553e;background:#e6eddf;border:1px solid #aebda6;font-weight:600}
 #materialField.material-highlight{border-radius:12px;animation:material-confirmation 1.5s ease-out}

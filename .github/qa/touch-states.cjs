@@ -246,7 +246,7 @@ async function visualAudit(browser){
         for(const lang of ['ar','en']){
           if(await $('html').getAttribute('lang')!==lang)await $('#lang').tap();
           await page.waitForFunction(l=>document.documentElement.lang===l,lang);
-          await wait(page,2100);
+          await wait(page,2400);
           const m=await page.evaluate(()=>({lang:document.documentElement.lang,width:innerWidth,height:innerHeight,scroll:document.documentElement.scrollWidth,h1:document.querySelector('h1').getBoundingClientRect().toJSON(),cta:[...document.querySelectorAll('.hero .btn')].map(e=>e.getBoundingClientRect().toJSON())}));
           assert(m.scroll<=m.width+1,JSON.stringify(m));assert(m.h1.width<=m.width&&m.h1.height>0);
           visualMetrics.push({lang,width,height,heroHeight:m.h1.height,ctaBottom:m.cta.map(r=>Math.round(r.bottom)),overflow:m.scroll-m.width});
@@ -269,6 +269,9 @@ async function visualAudit(browser){
       const alignment=await page.evaluate(()=>[...document.querySelectorAll('#steps .step')].map(e=>{const n=e.querySelector('.step-num').getBoundingClientRect(),c=e.querySelector('.step-content').getBoundingClientRect();return Math.abs(n.y+n.height/2-c.y-c.height/2)}));
       assert(alignment.every(x=>x<2),JSON.stringify(alignment));
       const menu=await $('#menu').evaluate(e=>({width:e.getBoundingClientRect().width,text:e.textContent.trim(),label:e.getAttribute('aria-label')}));
+      const lang=await $('#lang').evaluate(e=>({border:getComputedStyle(e).borderTopWidth,radius:getComputedStyle(e).borderTopLeftRadius,bg:getComputedStyle(e).backgroundColor,width:e.getBoundingClientRect().width}));
+      assert.equal(lang.border,'0px');assert.equal(lang.radius,'0px');assert.equal(lang.bg,'rgba(0, 0, 0, 0)');assert(lang.width>=44);
+      assert.equal(await $('#heroImage').evaluate(e=>getComputedStyle(e).animationName),'none');
       assert.equal(menu.text,'');assert(menu.width>=44);assert(menu.label);
       const panel=$('#extraDetails');await panel.scrollIntoViewIfNeeded();
       if(await panel.getAttribute('open')!==null){await $('#extraDetails summary').tap();await page.waitForFunction(()=>!document.querySelector('#extraDetails').open)}

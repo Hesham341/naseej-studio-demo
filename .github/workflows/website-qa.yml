@@ -97,6 +97,14 @@ jobs:
                     const sizes = await page.evaluate(() => ({scroll:document.documentElement.scrollWidth, client:document.documentElement.clientWidth}));
                     assert(sizes.scroll <= sizes.client+2, JSON.stringify(sizes));
                   });
+                  await check(name+' flat language control and simplified form', async () => {
+                    const state=await page.evaluate(()=>{
+                      const e=document.querySelector('#lang'),c=getComputedStyle(e),r=e.getBoundingClientRect(),menu=document.querySelector('#menu');
+                      return {border:c.borderTopWidth,radius:c.borderTopLeftRadius,bg:c.backgroundColor,width:r.width,height:r.height,menuText:menu.textContent.trim(),area:!!document.querySelector('#area'),dimensions:document.querySelectorAll('legend[data-t=dimensions]').length,arrow:getComputedStyle(document.querySelector('#extraDetails .faq-plus')).borderTopWidth};
+                    });
+                    assert.equal(state.border,'0px');assert.equal(state.radius,'0px');assert.equal(state.bg,'rgba(0, 0, 0, 0)');
+                    assert(state.width>=44&&state.height>=44);assert.equal(state.menuText,'');assert.equal(state.area,false);assert.equal(state.dimensions,1);assert.equal(state.arrow,'0px');
+                  });
                   await check(name+' screenshot', () => page.screenshot({path:'results/'+name+'.png',animations:'disabled',timeout:15000}));
                   await check(name+' axe accessibility', async () => {
                     const result = await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();

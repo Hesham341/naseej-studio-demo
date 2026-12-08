@@ -59,7 +59,7 @@ async function mobile(browser, name, options) {
       assert.deepEqual(broken,[],'Loaded image audit: '+JSON.stringify(broken));
       assert.equal(await $('#designThumb').count(),0,'inactive design has a sourceless thumbnail');
       assert.equal(await page.evaluate(()=>matchMedia('(pointer:coarse)').matches),true);
-      for(const s of ['#lang','#materialQuote','#faq summary','#extraDetails summary','#area','#notes']){
+      for(const s of ['#lang','#materialQuote','#faq summary','#extraDetails summary','#notes']){
         assert.match(await style($(s).first(),'webkitTapHighlightColor'),/rgba\(0,\s*0,\s*0,\s*0\)|transparent/);
       }
     });
@@ -89,7 +89,16 @@ async function mobile(browser, name, options) {
       await tap('.card-action');await $('#designQuote').waitFor();await tap('#designQuote');await $('#detail').waitFor({state:'hidden'});
       await $('#removeDesign').waitFor();
       await $('#designThumb').waitFor();await page.waitForFunction(()=>document.querySelector('#designThumb')?.naturalWidth>0);
-      await tap('#removeDesign');assert.equal(await $('#designSelection').isVisible(),false);
+      const savedName=await $('#designName').textContent(),oldType=await $('#type').inputValue();
+      const otherType=oldType==='kitchen'?'wardrobe':'kitchen',otherButton='#typeChoices [data-choice="'+otherType+'"]';
+      await tap(otherButton);await $('#projectChangeDialog').waitFor();
+      assert((await $('#projectChangeText').textContent()).includes(savedName));assert.equal(await $('#type').inputValue(),oldType);
+      await tap('#cancelProjectChange');await $('#projectChangeDialog').waitFor({state:'hidden'});
+      assert.equal(await $('#designName').textContent(),savedName);assert.equal(await $('#type').inputValue(),oldType);
+      await tap(otherButton);await $('#projectChangeDialog').waitFor();await page.goBack();await $('#projectChangeDialog').waitFor({state:'hidden'});assert.equal(await $('#type').inputValue(),oldType);
+      await tap(otherButton);await $('#projectChangeDialog').waitFor();await tap('#confirmProjectChange');await $('#projectChangeDialog').waitFor({state:'hidden'});
+      await page.waitForFunction(k=>document.querySelector('#type').value===k,otherType);
+      assert.equal(await $('#designSelection').isVisible(),false);await pressed($(otherButton));
       assert.equal(await $('#designThumb').count(),0);
     });
     await check(name+' swatches finishes saved selection and repeat tap',async()=>{
@@ -111,8 +120,9 @@ async function mobile(browser, name, options) {
       await tap('[data-quote-wood="0"]');await pressed($('[data-quote-wood="0"]'),'false');
     });
     await check(name+' FAQ and extra details retain true open state',async()=>{
-      await tap('#faq details:nth-child(1) summary');assert.equal(await $('#faq details:nth-child(1)').getAttribute('open'),'');await noRing('#faq details:nth-child(1) summary');
-      await tap('#faq details:nth-child(2) summary');assert.equal(await $('#faq details:nth-child(2)').getAttribute('open'),'');assert.equal(await $('#faq details:nth-child(1)').getAttribute('open'),null);
+      const faqClosed=await style($('#faq details').first(),'backgroundColor');
+      await tap('#faq details:nth-child(1) summary');assert.notEqual(await style($('#faq details').first(),'backgroundColor'),faqClosed);assert.equal(await $('#faq details:nth-child(1)').getAttribute('open'),'');await noRing('#faq details:nth-child(1) summary');
+      await tap('#faq details:nth-child(2) summary');assert.equal(await $('#faq details:nth-child(2)').getAttribute('open'),'');assert.equal(await $('#faq details:nth-child(1)').getAttribute('open'),null);assert.equal(await style($('#faq details').first(),'backgroundColor'),faqClosed);
       await tap('#faq details:nth-child(2) summary');assert.equal(await $('#faq details:nth-child(2)').getAttribute('open'),null);
       await tap('#extraDetails summary');assert.equal(await $('#extraDetails').getAttribute('open'),'');await noRing('#extraDetails summary');
       await tap('#notes');await $('#notes').fill('QA example only');assert.equal(await $('#notes').inputValue(),'QA example only');
@@ -125,16 +135,16 @@ async function mobile(browser, name, options) {
       for(const k of ['visit','estimate']){const s='#requestChoices [data-choice="'+k+'"]';await tap(s);await pressed($(s));await noRing(s)}
       await tap('#typeChoices [data-choice="other"]');await $('#otherProject').fill('QA only');
       await tap('#typeChoices [data-choice="kitchen"]');await pressed($('#typeChoices [data-choice="kitchen"]'));await noRing('#typeChoices [data-choice="kitchen"]');
-      await $('#area').selectOption('amman');
+      assert.equal(await $('#area').count(),0);
       await $('#dimensionPreset').selectOption('custom');await $('#dimensions').fill('3.5');await $('#dimensionWidth').fill('4');
       await tap('#lang');assert.equal(await $('html').getAttribute('lang'),'en');
-      assert.equal(await $('html').getAttribute('dir'),'ltr');assert.equal(await $('#area').inputValue(),'amman');
+      assert.equal(await $('html').getAttribute('dir'),'ltr');
       assert.equal(await $('#dimensions').inputValue(),'3.5');await pressed($('#typeChoices [data-choice="kitchen"]'));
       await tap('#lang');assert.equal(await $('html').getAttribute('dir'),'rtl');
       await page.reload({waitUntil:'domcontentloaded'});await $('#typeChoices [data-choice="kitchen"]').waitFor();
-      assert.equal(await $('#area').inputValue(),'amman');assert.equal(await $('#dimensions').inputValue(),'3.5');
+      assert.equal(await $('#dimensions').inputValue(),'3.5');
       await tap('#form button[type=submit]');await $('#result').waitFor({state:'visible'});await noRing('#closeRequest');
-      assert((await $('#message').inputValue()).length>10);
+      assert((await $('#message').inputValue()).length>10);assert(!/المحافظة|Governorate|Project location/i.test(await $('#message').inputValue()));
       assert.match(await $('#wa').getAttribute('href'),/wa\.me|whatsapp\.com/);
       const original=await $('#message').inputValue();
       assert.equal(await style($('#message'),'fontSize'),'16px');
@@ -228,7 +238,7 @@ async function visualAudit(browser){
         for(const lang of ['ar','en']){
           if(await $('html').getAttribute('lang')!==lang)await $('#lang').tap();
           await page.waitForFunction(l=>document.documentElement.lang===l,lang);
-          await wait(page,1000);
+          await wait(page,2100);
           const m=await page.evaluate(()=>({lang:document.documentElement.lang,width:innerWidth,height:innerHeight,scroll:document.documentElement.scrollWidth,h1:document.querySelector('h1').getBoundingClientRect().toJSON(),cta:[...document.querySelectorAll('.hero .btn')].map(e=>e.getBoundingClientRect().toJSON())}));
           assert(m.scroll<=m.width+1,JSON.stringify(m));assert(m.h1.width<=m.width&&m.h1.height>0);
           visualMetrics.push({lang,width,height,heroHeight:m.h1.height,ctaBottom:m.cta.map(r=>Math.round(r.bottom)),overflow:m.scroll-m.width});
@@ -246,6 +256,19 @@ async function visualAudit(browser){
         if(evidence)await page.screenshot({path:path.join(evidence,'mobile-'+lang+'-full.png'),fullPage:true,scale:'css'});
       }
       assert.deepEqual(errors,[]);
+    });
+    await check('centered journey and animated optional notes',async()=>{
+      const alignment=await page.evaluate(()=>[...document.querySelectorAll('#steps .step')].map(e=>{const n=e.querySelector('.step-num').getBoundingClientRect(),c=e.querySelector('.step-content').getBoundingClientRect();return Math.abs(n.y+n.height/2-c.y-c.height/2)}));
+      assert(alignment.every(x=>x<2),JSON.stringify(alignment));
+      const menu=await $('#menu').evaluate(e=>({width:e.getBoundingClientRect().width,text:e.textContent.trim(),label:e.getAttribute('aria-label')}));
+      assert.equal(menu.text,'');assert(menu.width>=44);assert(menu.label);
+      const panel=$('#extraDetails');await panel.scrollIntoViewIfNeeded();
+      if(await panel.getAttribute('open')!==null){await $('#extraDetails summary').tap();await page.waitForFunction(()=>!document.querySelector('#extraDetails').open)}
+      const initial=await panel.evaluate(e=>e.getBoundingClientRect().height);
+      await $('#extraDetails summary').tap();await page.waitForFunction(()=>document.querySelector('#extraDetails').getAnimations().some(a=>a.playState==='running'));
+      await wait(page,450);assert(await panel.evaluate(e=>e.getBoundingClientRect().height)>initial);
+      await $('#extraDetails summary').tap();await wait(page,450);assert.equal(await panel.getAttribute('open'),null);
+      assert(Math.abs(await panel.evaluate(e=>e.getBoundingClientRect().height)-initial)<2);
     });
     await check('normal-motion modal and scroll restoration',async()=>{
       const card=$('.card-action').first();await card.scrollIntoViewIfNeeded();await wait(page,200);

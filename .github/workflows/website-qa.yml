@@ -127,6 +127,26 @@ jobs:
                     await toggle.click();
                     await page.waitForFunction(s=>document.querySelector(s)?.getAttribute('aria-expanded')==='false',menuSelector);
                   });
+                  if (site==='naseej-studio-demo') await check(name+' timed design/material notices and finish feedback',async()=>{
+                    const finish=page.locator('[data-quote-finish="gloss"]'),hint=page.locator('#quoteFinishHint');
+                    assert.equal(await finish.getAttribute('aria-disabled'),'true');
+                    await finish.click({force:true});assert(await hint.evaluate(e=>e.classList.contains('hint-attention')));
+                    assert.equal(await finish.getAttribute('aria-pressed'),'false');
+                    await page.locator('.card-action').first().click();await page.locator('#designQuote').click();
+                    await page.locator('#detail').waitFor({state:'hidden'});
+                    const previous=await page.locator('#type').inputValue(),next=previous==='kitchen'?'wardrobe':'kitchen';
+                    await page.locator('#typeChoices [data-choice="'+next+'"]').click();
+                    await page.locator('#confirmProjectChange').click();
+                    const design=page.locator('#designChangeNotice'),material=page.locator('#materialAddedNotice');
+                    await design.waitFor({state:'visible'});assert.equal(await design.locator('.notice-ring').count(),1);
+                    assert.equal(await page.locator('#designSelection').isVisible(),false);
+                    await page.locator('#materialQuote').click();await material.waitFor({state:'visible'});
+                    assert.equal(await material.locator('.notice-ring').count(),1);
+                    await design.waitFor({state:'hidden',timeout:6500});await material.waitFor({state:'hidden',timeout:6500});
+                    assert.equal(await page.locator('#type').inputValue(),next);
+                    assert.equal(await page.locator('#quoteWoods [aria-pressed=true]').count(),1);
+                    assert.equal(await page.locator('[data-quote-finish="gloss"]').getAttribute('aria-disabled'),null);
+                  });
                   if (site==='motio-car-rental') {
                     await check(name+' fleet filters', async () => {
                       const filter = page.locator('[data-filter="compact"]');

@@ -246,7 +246,7 @@ async function visualAudit(browser){
         for(const lang of ['ar','en']){
           if(await $('html').getAttribute('lang')!==lang)await $('#lang').tap();
           await page.waitForFunction(l=>document.documentElement.lang===l,lang);
-          await wait(page,2400);
+          await wait(page,1200);
           const m=await page.evaluate(()=>({lang:document.documentElement.lang,width:innerWidth,height:innerHeight,scroll:document.documentElement.scrollWidth,h1:document.querySelector('h1').getBoundingClientRect().toJSON(),cta:[...document.querySelectorAll('.hero .btn')].map(e=>e.getBoundingClientRect().toJSON())}));
           assert(m.scroll<=m.width+1,JSON.stringify(m));assert(m.h1.width<=m.width&&m.h1.height>0);
           visualMetrics.push({lang,width,height,heroHeight:m.h1.height,ctaBottom:m.cta.map(r=>Math.round(r.bottom)),overflow:m.scroll-m.width});

@@ -129,9 +129,17 @@ async function mobile(browser, name, options) {
       await tap('#extraDetails summary');
     });
     await check(name+' quote choices and local WhatsApp preview',async()=>{
+      // Location is removed and dimensions are optional: test the actual remaining constraints.
+      await $('#dimensionPreset').selectOption('');
+      await tap('#form button[type=submit]');await $('#result').waitFor({state:'visible'});
+      assert(!/المحافظة|Governorate|Project location/i.test(await $('#message').inputValue()));
+      await tap('#closeRequest');await $('#result').waitFor({state:'hidden'});
+      await $('#dimensionPreset').selectOption('custom');
+      await $('#dimensions').fill('0');await $('#dimensionWidth').fill('4');
       await tap('#form button[type=submit]');
       assert.equal(await $('#result').isVisible(),false);
-      assert(await $('#form [aria-invalid=true]').count()>0,'empty request has no validation feedback');
+      assert.equal(await $('#dimensions').getAttribute('aria-invalid'),'true');
+      await $('#dimensionPreset').selectOption('');
       for(const k of ['visit','estimate']){const s='#requestChoices [data-choice="'+k+'"]';await tap(s);await pressed($(s));await noRing(s)}
       await tap('#typeChoices [data-choice="other"]');await $('#otherProject').fill('QA only');
       await tap('#typeChoices [data-choice="kitchen"]');await pressed($('#typeChoices [data-choice="kitchen"]'));await noRing('#typeChoices [data-choice="kitchen"]');

@@ -64,8 +64,8 @@ async function mobile(browser, name, options) {
       }
     });
     await check(name+' language and mobile navigation',async()=>{
-      await tap('#lang');assert.equal(await $('html').getAttribute('lang'),'en');await noRing('#lang');
-      await tap('#lang');assert.equal(await $('html').getAttribute('lang'),'ar');
+      await tap('#lang');await page.waitForFunction(()=>document.documentElement.lang==='en');assert.equal(await $('html').getAttribute('lang'),'en');await noRing('#lang');
+      await tap('#lang');await page.waitForFunction(()=>document.documentElement.lang==='ar');assert.equal(await $('html').getAttribute('lang'),'ar');
       await tap('#menu');assert.equal(await $('#menu').getAttribute('aria-expanded'),'true');
       await tap('#menu');await page.waitForFunction(()=>document.querySelector('#menu').getAttribute('aria-expanded')==='false');await noRing('#menu');
     });
@@ -80,6 +80,13 @@ async function mobile(browser, name, options) {
         await $('.card-action').first().scrollIntoViewIfNeeded();
         const before=await page.evaluate(()=>scrollY);
         await tap('.card-action');await $('#detail').waitFor({state:'visible'});await noRing('#detail .dialog-close');
+        const photo=$('.detail-photo');assert.equal(await photo.getAttribute('aria-pressed'),'false');
+        await tap('.detail-photo');assert.equal(await photo.getAttribute('aria-pressed'),'true');
+        const zoom=await photo.evaluate(e=>({frame:e.clientWidth,image:e.querySelector('img').getBoundingClientRect().width,scroll:e.scrollWidth}));
+        assert(zoom.image>zoom.frame+2&&zoom.scroll>zoom.frame,'photo zoom must expose a pannable larger image');
+        await tap('.detail-photo');assert.equal(await photo.getAttribute('aria-pressed'),'false');
+        await photo.focus();await page.keyboard.press('Enter');assert.equal(await photo.getAttribute('aria-pressed'),'true');
+        await page.keyboard.press('Space');assert.equal(await photo.getAttribute('aria-pressed'),'false');
         assert.equal(await page.evaluate(()=>document.body.style.position),'fixed');
         if(i===0) await tap('#detail .dialog-close');else await page.goBack();
         await $('#detail').waitFor({state:'hidden'});await noRing('.card-action');
@@ -145,11 +152,11 @@ async function mobile(browser, name, options) {
       await tap('#typeChoices [data-choice="kitchen"]');await pressed($('#typeChoices [data-choice="kitchen"]'));await noRing('#typeChoices [data-choice="kitchen"]');
       assert.equal(await $('#area').count(),0);
       await $('#dimensionPreset').selectOption('custom');await $('#dimensions').fill('3.5');await $('#dimensionWidth').fill('4');
-      await tap('#lang');assert.equal(await $('html').getAttribute('lang'),'en');
+      await tap('#lang');await page.waitForFunction(()=>document.documentElement.lang==='en');assert.equal(await $('html').getAttribute('lang'),'en');
       assert.equal(await $('html').getAttribute('dir'),'ltr');
       assert.equal(await $('#dimensions').inputValue(),'3.5');await pressed($('#typeChoices [data-choice="kitchen"]'));
-      await tap('#lang');assert.equal(await $('html').getAttribute('dir'),'rtl');
-      await page.reload({waitUntil:'domcontentloaded'});await $('#typeChoices [data-choice="kitchen"]').waitFor();
+      await tap('#lang');await page.waitForFunction(()=>document.documentElement.dir==='rtl');assert.equal(await $('html').getAttribute('dir'),'rtl');
+      await page.goto(base,{waitUntil:'domcontentloaded',timeout:30000});await $('#typeChoices [data-choice="kitchen"]').waitFor();await page.waitForFunction(()=>document.readyState==='complete');
       assert.equal(await $('#dimensions').inputValue(),'3.5');
       await tap('#form button[type=submit]');await $('#result').waitFor({state:'visible'});await noRing('#closeRequest');
       assert((await $('#message').inputValue()).length>10);assert(!/المحافظة|Governorate|Project location/i.test(await $('#message').inputValue()));

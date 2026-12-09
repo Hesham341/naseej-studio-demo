@@ -112,13 +112,19 @@ jobs:
                     const severe = report.violations.filter(v=>['serious','critical'].includes(v.impact));
                     assert(!severe.length, severe.map(v=>v.id+' ('+v.nodes.length+')').join(', '));
                   });
-                  if (langSelector) await check(name+' language switch', async () => {
-                    const toggle = page.locator(langSelector);
+                  if (langSelector) await check(name+' language switch and Cinder-style navbar transition', async () => {
+                    await page.emulateMedia({reducedMotion:'no-preference'});
+                    const toggle = page.locator(langSelector),bar=page.locator('.top .nav');
                     const original = await page.locator('html').getAttribute('lang');
                     await toggle.click();
+                    assert(await bar.evaluate(el=>el.getAnimations().some(a=>a.playState==='running')),'navbar fade-out animation did not start');
                     await page.waitForFunction(old => document.documentElement.lang !== old,original);
+                    assert(await bar.evaluate(el=>el.getAnimations().some(a=>a.playState==='running')),'navbar fade-in animation did not start');
+                    await page.waitForTimeout(380);
                     await toggle.click();
                     await page.waitForFunction(old => document.documentElement.lang === old,original);
+                    await page.waitForTimeout(380);
+                    await page.emulateMedia({reducedMotion:'reduce'});
                   });
                   if (name==='mobile' && menuSelector) await check(name+' navigation menu', async () => {
                     const toggle = page.locator(menuSelector);
@@ -127,12 +133,22 @@ jobs:
                     await toggle.click();
                     await page.waitForFunction(s=>document.querySelector(s)?.getAttribute('aria-expanded')==='false',menuSelector);
                   });
-                  if (site==='naseej-studio-demo') await check(name+' timed design/material notices and finish feedback',async()=>{
+                  if (site==='naseej-studio-demo') await check(name+' timed design/material notices, smooth collapse and finish feedback',async()=>{
+                    await page.emulateMedia({reducedMotion:'no-preference'});
                     const finish=page.locator('[data-quote-finish="gloss"]'),hint=page.locator('#quoteFinishHint');
                     assert.equal(await finish.getAttribute('aria-disabled'),'true');
                     await finish.click({force:true});assert(await hint.evaluate(e=>e.classList.contains('hint-attention')));
                     assert.equal(await finish.getAttribute('aria-pressed'),'false');
-                    await page.locator('.card-action').first().click();await page.locator('#designQuote').click();
+                    await page.locator('.card-action').first().click();await page.locator('#detail').waitFor({state:'visible'});
+                    const photo=page.locator('#detail .detail-photo');
+                    assert.equal(await photo.getAttribute('aria-pressed'),'false');
+                    await photo.click();assert.equal(await photo.getAttribute('aria-pressed'),'true');
+                    const zoom=await photo.evaluate(el=>({frame:el.clientWidth,image:el.querySelector('img').getBoundingClientRect().width,scroll:el.scrollWidth}));
+                    assert(zoom.image>zoom.frame+2&&zoom.scroll>zoom.frame,'detail image did not become pannable when enlarged');
+                    await photo.press('Enter');assert.equal(await photo.getAttribute('aria-pressed'),'false');
+                    await photo.press('Space');assert.equal(await photo.getAttribute('aria-pressed'),'true');
+                    await photo.press('Space');assert.equal(await photo.getAttribute('aria-pressed'),'false');
+                    await page.locator('#designQuote').click();
                     await page.locator('#detail').waitFor({state:'hidden'});
                     const previous=await page.locator('#type').inputValue(),next=previous==='kitchen'?'wardrobe':'kitchen';
                     await page.locator('#typeChoices [data-choice="'+next+'"]').click();
@@ -142,7 +158,14 @@ jobs:
                     assert.equal(await page.locator('#designSelection').isVisible(),false);
                     await page.locator('#materialQuote').click();await material.waitFor({state:'visible'});
                     assert.equal(await material.locator('.notice-ring').count(),1);
-                    await design.waitFor({state:'hidden',timeout:6500});await material.waitFor({state:'hidden',timeout:6500});
+                    await Promise.all([
+                      page.waitForFunction(()=>{const e=document.querySelector('#designChangeNotice');return e&&!e.hidden&&e.getAnimations().some(a=>a.playState==='running')},null,{timeout:6500}),
+                      page.waitForFunction(()=>{const e=document.querySelector('#materialAddedNotice');return e&&!e.hidden&&e.getAnimations().some(a=>a.playState==='running')},null,{timeout:6500})
+                    ]);
+                    assert(await design.evaluate(e=>parseFloat(getComputedStyle(e).height)>0),'design notice collapsed without a transition');
+                    assert(await material.evaluate(e=>parseFloat(getComputedStyle(e).height)>0),'material notice collapsed without a transition');
+                    await design.waitFor({state:'hidden',timeout:1200});await material.waitFor({state:'hidden',timeout:1200});
+                    await page.emulateMedia({reducedMotion:'reduce'});
                     assert.equal(await page.locator('#type').inputValue(),next);
                     assert.equal(await page.locator('#quoteWoods [aria-pressed=true]').count(),1);
                     assert.equal(await page.locator('[data-quote-finish="gloss"]').getAttribute('aria-disabled'),null);

@@ -7,7 +7,7 @@ async function run(browser,label,options){
   const page=await context.newPage();page.setDefaultTimeout(15000);
   const $=s=>page.locator(s),errors=[];page.on('pageerror',e=>errors.push(e.message));
   const y=()=>page.evaluate(()=>scrollY);
-  const restore=async(expected)=>{await page.waitForFunction(n=>Math.abs(scrollY-n)<5,expected);await page.waitForTimeout(300);assert(Math.abs(await y()-expected)<5,'unexpected reload position')};
+  const restore=async(expected)=>{try{await page.waitForFunction(n=>Math.abs(scrollY-n)<5,expected);await page.waitForTimeout(300);assert(Math.abs(await y()-expected)<5,'unexpected reload position')}catch(e){console.error('RELOAD POSITION',label,expected,await page.evaluate(()=>({y:scrollY,state:history.state,hash:location.hash})));throw e}};
   try{
     await page.goto(base,{waitUntil:'domcontentloaded',timeout:30000});await $('.card-action').first().waitFor();
     // The hash intentionally stays at projects when the visitor manually returns to the top.
@@ -16,7 +16,8 @@ async function run(browser,label,options){
     await $('.card-action').first().scrollIntoViewIfNeeded();const before=await y();assert(before>100);
     await page.reload({waitUntil:'domcontentloaded',timeout:30000});await $('.card-action').first().waitFor();await restore(before);
     await $('.card-action').first().click();await $('#detail').waitFor();await page.waitForTimeout(650);
-    await page.reload({waitUntil:'domcontentloaded',timeout:30000});await $('.card-action').first().waitFor();await restore(before);assert.equal(await $('#detail').count(),0);
+    const modalOrigin=await page.evaluate(()=>-parseFloat(document.body.style.top));assert(Number.isFinite(modalOrigin)&&modalOrigin>100,'missing background lock');
+    await page.reload({waitUntil:'domcontentloaded',timeout:30000});await $('.card-action').first().waitFor();await restore(modalOrigin);assert.equal(await $('#detail').count(),0);
     console.log('FOCUSED PASS '+label+' reload top, gallery, open modal');
     for(const locale of ['ar','en']){
       if(await $('html').getAttribute('lang')!==locale){await $('#lang').click();await page.waitForFunction(l=>document.documentElement.lang===l,locale);await page.waitForTimeout(400)}

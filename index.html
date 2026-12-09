@@ -788,7 +788,7 @@ window.addEventListener('popstate',()=>{
 function mountModal(overlay,panel){
   if(currentModal)return false;
   returnFocus=document.activeElement;currentModal={overlay,panel};pendingModalClose=null;
-  try{history.pushState({...history.state,naseejModal:true},'',location.href);modalHistoryActive=true}catch(_){modalHistoryActive=false}
+  try{history.pushState({...history.state,naseejModal:true,naseejReloadPosition:{x:scrollX,y:scrollY}},'',location.href);modalHistoryActive=true}catch(_){modalHistoryActive=false}
   overlay.hidden=false;overlay.classList.remove('is-closing');panel.classList.remove('is-closing');
   modalRoot.appendChild(overlay);lockPageScroll();panel.scrollTop=0;panel.querySelector('.dialog-close')?.focus({preventScroll:true});return true
 }

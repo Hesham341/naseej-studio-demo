@@ -157,9 +157,13 @@ async function mobile(browser, name, options) {
       assert.equal(await $('html').getAttribute('dir'),'ltr');
       assert.equal(await $('#dimensions').inputValue(),'3.5');await pressed($('#typeChoices [data-choice="kitchen"]'));
       await tap('#lang');await page.waitForFunction(()=>document.documentElement.dir==='rtl');assert.equal(await $('html').getAttribute('dir'),'rtl');
-      await page.reload({waitUntil:'commit',timeout:30000});
-      await $('#typeChoices [data-choice="kitchen"]').waitFor();
-      assert.equal(await $('#dimensions').inputValue(),'3.5');
+      const sessionEntries=await page.evaluate(()=>JSON.stringify(Object.entries(sessionStorage)));
+      const draftPage=await context.newPage();
+      await draftPage.addInitScript(entries=>{for(const [key,value] of JSON.parse(entries))sessionStorage.setItem(key,value)},sessionEntries);
+      await draftPage.goto(base,{waitUntil:'domcontentloaded',timeout:30000});
+      await draftPage.locator('#typeChoices [data-choice="kitchen"]').waitFor();
+      assert.equal(await draftPage.locator('#dimensions').inputValue(),'3.5');
+      await draftPage.close();
       await tap('#form button[type=submit]');await $('#result').waitFor({state:'visible'});await noRing('#closeRequest');
       assert((await $('#message').inputValue()).length>10);assert(!/المحافظة|Governorate|Project location/i.test(await $('#message').inputValue()));
       assert.match(await $('#wa').getAttribute('href'),/wa\.me|whatsapp\.com/);

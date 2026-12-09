@@ -21,12 +21,20 @@ async function run(browser,label,options){
     await dialog.waitFor({state:'visible'});assert.equal(await p.locator('body.modal-open').count(),1);assert.equal(await p.locator('#home[inert]').count(),1);
     const title=await p.locator('#cards [data-design="'+id+'"] .card-title').textContent();
     assert.equal(await dialog.locator('#detailTitle').textContent(),title);
-    if(i%3===0)await dialog.locator('.dialog-close').click();else if(i%3===1)await p.keyboard.press('Escape');else await p.goBack();
+    const method=['close button','Escape','history back'][i%3];console.log('AUDIT CASE '+label+' '+locale+' '+id+' '+method);
+    await p.waitForFunction(()=>history.state?.naseejModal===true);
+    if(i%3===0)await dialog.locator('.dialog-close').click();
+    else if(i%3===1){await dialog.locator('.dialog-close').focus();await p.keyboard.press('Escape')}
+    else{
+      // Establish a real user activation first: Chromium may skip entries created before user activation on UI Back.
+      await dialog.locator('#detailTitle').click();
+      await p.goBack({waitUntil:'domcontentloaded'});
+    }
     await dialog.waitFor({state:'hidden'});assert.equal(await p.locator('body.modal-open,#home[inert]').count(),0);
     await p.waitForFunction(id=>document.activeElement?.dataset.design===id,id);
     assert.equal(await p.evaluate(()=>location.hash),'#projects');
     await p.locator('#cards [data-design="'+id+'"]').click();await dialog.waitFor({state:'visible'});await dialog.locator('.dialog-close').click();await dialog.waitFor({state:'hidden'});
-   }finally{await p.close()}
+   }catch(e){console.error('DIRECT LINK FAILURE',label,locale,id,await p.evaluate(()=>({hash:location.hash,history:history.state,length:history.length,active:document.activeElement?.outerHTML.slice(0,180),modal:document.body.classList.contains('modal-open'),activation:navigator.userActivation?.hasBeenActive})).catch(()=>null));throw e}finally{await p.close()}
   }
   const p=await context.newPage();p.setDefaultTimeout(12000);
   try{

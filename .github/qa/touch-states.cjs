@@ -85,15 +85,16 @@ async function mobile(browser, name, options) {
         const zoom=await photo.evaluate(e=>({frame:e.clientWidth,image:e.querySelector('img').getBoundingClientRect().width,scroll:e.scrollWidth}));
         assert(zoom.image>zoom.frame+2&&zoom.scroll>zoom.frame,'photo zoom must expose a pannable larger image');
         await tap('.detail-photo');assert.equal(await photo.getAttribute('aria-pressed'),'false');
-        await photo.focus();await page.keyboard.press('Enter');assert.equal(await photo.getAttribute('aria-pressed'),'true');
-        await page.keyboard.press('Space');assert.equal(await photo.getAttribute('aria-pressed'),'false');
         assert.equal(await page.evaluate(()=>document.body.style.position),'fixed');
         if(i===0) await tap('#detail .dialog-close');else await page.goBack();
         await $('#detail').waitFor({state:'hidden'});await noRing('.card-action');
         assert.equal(await page.evaluate(()=>document.body.style.position),'');
         assert(Math.abs(await page.evaluate(()=>scrollY)-before)<4,'modal close moved the page');
       }
-      await tap('.card-action');await $('#designQuote').waitFor();await tap('#designQuote');await $('#detail').waitFor({state:'hidden'});
+      await tap('.card-action');await $('#designQuote').waitFor();
+      const keyboardPhoto=$('.detail-photo');await keyboardPhoto.focus();await page.keyboard.press('Enter');assert.equal(await keyboardPhoto.getAttribute('aria-pressed'),'true');
+      await page.keyboard.press('Space');assert.equal(await keyboardPhoto.getAttribute('aria-pressed'),'false');
+      await tap('#designQuote');await $('#detail').waitFor({state:'hidden'});
       await $('#removeDesign').waitFor();
       await $('#designThumb').waitFor();await page.waitForFunction(()=>document.querySelector('#designThumb')?.naturalWidth>0);
       const savedName=await $('#designName').textContent(),oldType=await $('#type').inputValue();

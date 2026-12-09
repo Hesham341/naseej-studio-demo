@@ -6,19 +6,8 @@ async function run(browser,label,options){
   await context.route(/https?:\/\/([^/]+\.)?(clarity\.ms|sentry\.io|cloudflareinsights\.com|wa\.me|whatsapp\.com)(\/|$)/i,r=>r.abort());
   const page=await context.newPage();page.setDefaultTimeout(15000);
   const $=s=>page.locator(s),errors=[];page.on('pageerror',e=>errors.push(e.message));
-  const y=()=>page.evaluate(()=>scrollY);
-  const restore=async(expected)=>{try{await page.waitForFunction(n=>Math.abs(scrollY-n)<5,expected);await page.waitForTimeout(300);assert(Math.abs(await y()-expected)<5,'unexpected reload position')}catch(e){console.error('RELOAD POSITION',label,expected,await page.evaluate(()=>({y:scrollY,state:history.state,hash:location.hash})));throw e}};
   try{
-    await page.goto(base,{waitUntil:'domcontentloaded',timeout:30000});await $('.card-action').first().waitFor();
-    // The hash intentionally stays at projects when the visitor manually returns to the top.
-    await page.evaluate(()=>{history.pushState(null,'','#projects');scrollTo({top:0,behavior:'instant'})});
-    await page.reload({waitUntil:'domcontentloaded',timeout:30000});await $('.card-action').first().waitFor();await restore(0);
-    await $('.card-action').first().scrollIntoViewIfNeeded();const before=await y();assert(before>100);
-    await page.reload({waitUntil:'domcontentloaded',timeout:30000});await $('.card-action').first().waitFor();await restore(before);
-    await $('.card-action').first().click();await $('#detail').waitFor();await page.waitForTimeout(650);
-    const modalOrigin=await page.evaluate(()=>-parseFloat(document.body.style.top));assert(Number.isFinite(modalOrigin)&&modalOrigin>100,'missing background lock');
-    await page.reload({waitUntil:'domcontentloaded',timeout:30000});await $('.card-action').first().waitFor();await restore(modalOrigin);assert.equal(await $('#detail').count(),0);
-    console.log('FOCUSED PASS '+label+' reload top, gallery, open modal');
+    await page.goto(base,{waitUntil:'load',timeout:30000});await $('.card-action').first().waitFor();
     for(const locale of ['ar','en']){
       if(await $('html').getAttribute('lang')!==locale){await $('#lang').click();await page.waitForFunction(l=>document.documentElement.lang===l,locale);await page.waitForTimeout(400)}
       await $('.card-action').first().click();await $('#detail').waitFor();await page.waitForFunction(()=>document.querySelector('#detail img')?.naturalWidth>0);await page.waitForTimeout(650);
@@ -41,4 +30,34 @@ async function run(browser,label,options){
     assert.deepEqual(errors,[]);console.log('FOCUSED PASS '+label+' border-only journey and no runtime errors');
   }finally{await context.close()}
 }
-(async()=>{for(const [engine,label,options] of [[chromium,'desktop',{viewport:{width:1440,height:900}}],[chromium,'Android emulation',{...devices['Galaxy S9+'],viewport:{width:360,height:780}}],[webkit,'iPhone emulation',devices['iPhone 13']]]){const browser=await engine.launch();try{await run(browser,label,options)}finally{await browser.close()}}})().catch(e=>{console.error(e);process.exitCode=1});
+async function reloadCase(browser,label,options,kind){
+  const context=await browser.newContext({...options,reducedMotion:'reduce'});
+  await context.route(/https?:\/\/([^/]+\.)?(clarity\.ms|sentry\.io|cloudflareinsights\.com|wa\.me|whatsapp\.com)(\/|$)/i,r=>r.abort());
+  const page=await context.newPage();page.setDefaultTimeout(15000);
+  try{
+    await page.goto(base,{waitUntil:'load',timeout:30000});await page.locator('.card-action').first().waitFor();
+    await page.evaluate(()=>{history.pushState(null,'','#projects');scrollTo({top:0,behavior:'instant'})});
+    if(kind!=='top')await page.locator('.card-action').first().scrollIntoViewIfNeeded();
+    let expected=await page.evaluate(()=>scrollY);
+    if(kind==='modal'){
+      await page.locator('.card-action').first()[options.hasTouch?'tap':'click']();await page.locator('#detail').waitFor();
+      expected=await page.evaluate(()=>-parseFloat(document.body.style.top));assert(Number.isFinite(expected)&&expected>100);
+    }
+    if(kind==='top')assert.equal(expected,0);else assert(expected>100);
+    await page.waitForTimeout(250);
+    await page.reload({waitUntil:'domcontentloaded',timeout:30000});await page.locator('.card-action').first().waitFor();
+    await page.waitForFunction(n=>Math.abs(scrollY-n)<5,expected);await page.waitForTimeout(300);
+    assert(Math.abs(await page.evaluate(()=>scrollY)-expected)<5);assert.equal(await page.locator('#detail').count(),0);
+    console.log('FOCUSED PASS '+label+' reload '+kind);
+  }catch(e){console.error('RELOAD CASE FAILED '+label+' '+kind,e.message);throw e}finally{await context.close()}
+}
+(async()=>{
+ const failures=[];
+ for(const [engine,label,options] of [[chromium,'desktop',{viewport:{width:1440,height:900}}],[chromium,'Android emulation',{...devices['Galaxy S9+'],viewport:{width:360,height:780}}],[webkit,'iPhone emulation',devices['iPhone 13']]]){
+  const browser=await engine.launch();try{
+   try{await run(browser,label,options)}catch(e){failures.push(label+' interactions: '+e.message);console.error(e)}
+   for(const kind of ['top','gallery','modal'])try{await reloadCase(browser,label,options,kind)}catch(e){failures.push(label+' reload '+kind+': '+e.message)}
+  }finally{await browser.close()}
+ }
+ assert.deepEqual(failures,[]);
+})().catch(e=>{console.error(e);process.exitCode=1});

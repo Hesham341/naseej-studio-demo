@@ -64,8 +64,8 @@ async function run(browser,label,options){
    if(await p.locator('html').getAttribute('lang')!==locale){await p.locator('#lang').click();await p.waitForFunction(l=>document.documentElement.lang===l,locale)}
    for(const width of [320,360,393,430,480,481,768,1440]){
     await p.setViewportSize({width,height:820});
-    const data=await p.locator('#filters').evaluate(el=>({grid:getComputedStyle(el).display,rects:[...el.children].map(e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,sw:e.scrollWidth,cw:e.clientWidth}}),overflow:document.documentElement.scrollWidth-innerWidth}));
-    assert.equal(data.overflow,0);assert(data.rects.every(r=>r.h>=44&&r.w>=44&&r.sw<=r.cw+1),JSON.stringify(data));
+    const data=await p.locator('#filters').evaluate(el=>({grid:getComputedStyle(el).display,rects:[...el.children].map(e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,sw:e.scrollWidth,cw:e.clientWidth}}),overflow:Math.max(0,document.documentElement.scrollWidth-document.documentElement.clientWidth)}));
+    assert.equal(data.overflow,0,JSON.stringify({label,locale,width,data}));assert(data.rects.every(r=>r.h>=44&&r.w>=44&&r.sw<=r.cw+1),JSON.stringify(data));
     if(width<=480){
      const [a,b,c,d]=data.rects;assert.equal(data.grid,'grid');assert(Math.abs(a.y-b.y)<1&&Math.abs(c.y-d.y)<1&&c.y>a.y);assert(Math.abs(a.w-b.w)<1&&Math.abs(c.w-d.w)<1&&Math.abs(a.w-c.w)<1);assert(Math.abs(a.x-c.x)<1&&Math.abs(b.x-d.x)<1);
      if(output&&width===360)await p.locator('#filters').screenshot({path:output+'/'+label+'-'+locale+'-filters.png'});

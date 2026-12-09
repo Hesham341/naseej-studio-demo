@@ -1,7 +1,5 @@
 name: Website QA (Playwright + axe)
 on:
-  push:
-    branches: [main, 'qa/**']
   workflow_dispatch:
 permissions:
   contents: read

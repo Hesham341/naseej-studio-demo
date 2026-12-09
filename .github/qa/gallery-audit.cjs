@@ -23,7 +23,7 @@ async function run(browser,label,options){
     assert.equal(await dialog.locator('#detailTitle').textContent(),title);
     if(i%3===0)await dialog.locator('.dialog-close').click();else if(i%3===1)await p.keyboard.press('Escape');else await p.goBack();
     await dialog.waitFor({state:'hidden'});assert.equal(await p.locator('body.modal-open,#home[inert]').count(),0);
-    assert.equal(await p.evaluate(()=>document.activeElement?.dataset.design),id);
+    await p.waitForFunction(id=>document.activeElement?.dataset.design===id,id);
     assert.equal(await p.evaluate(()=>location.hash),'#projects');
     await p.locator('#cards [data-design="'+id+'"]').click();await dialog.waitFor({state:'visible'});await dialog.locator('.dialog-close').click();await dialog.waitFor({state:'hidden'});
    }finally{await p.close()}

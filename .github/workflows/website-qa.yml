@@ -49,8 +49,8 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/website-qa/node_modules/.bin/playwright" install --with-deps webkit
-          NODE_PATH="$RUNNER_TEMP/website-qa/node_modules" node "$GITHUB_WORKSPACE/.github/qa/focused-interactions.cjs"
           NODE_PATH="$RUNNER_TEMP/website-qa/node_modules" AUDIT_QA_OUTPUT="$RUNNER_TEMP/website-qa/results/audit-local" node "$GITHUB_WORKSPACE/.github/qa/gallery-audit.cjs"
+          NODE_PATH="$RUNNER_TEMP/website-qa/node_modules" node "$GITHUB_WORKSPACE/.github/qa/focused-interactions.cjs"
       - name: Run desktop and mobile checks
         shell: bash
         env:

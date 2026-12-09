@@ -814,7 +814,7 @@ function closeAnimated(panel,after,immediate=false,fromHistory=false){
   modalHistoryActive=false;
   const overlay=currentModal.overlay;if(overlay.classList.contains('is-closing')&&!immediate)return;
   clearTimeout(closeTimer);
-  const finish=()=>{if(!currentModal||currentModal.panel!==panel)return;overlay.remove();overlay.hidden=true;overlay.classList.remove('is-closing');panel.classList.remove('is-closing');currentModal=null;unlockPageScroll();if(panel===detailDlg)activeDesign=null;const focus=returnFocus;returnFocus=null;if(focus?.isConnected)focus.focus({preventScroll:true});if(after)requestAnimationFrame(after)};
+  const finish=()=>{if(!currentModal||currentModal.panel!==panel)return;overlay.remove();overlay.hidden=true;overlay.classList.remove('is-closing');panel.classList.remove('is-closing');currentModal=null;unlockPageScroll();if(panel===detailDlg)activeDesign=null;const focus=returnFocus;returnFocus=null;if(focus?.isConnected){focus.focus({preventScroll:true});if(fromHistory&&!after)requestAnimationFrame(()=>{if(!currentModal&&focus.isConnected&&(document.activeElement===document.body||document.activeElement===document.documentElement))focus.focus({preventScroll:true})})}if(after)requestAnimationFrame(after)};
   if(immediate||motionReduced()){finish();return}
   overlay.classList.add('is-closing');panel.classList.add('is-closing');closeTimer=setTimeout(finish,220)
 }
@@ -879,6 +879,7 @@ function route(scroll=true){
         const card=$('cards').querySelector('[data-design="'+x.id+'"]');
         if(card){card.scrollIntoView({behavior:'instant',block:'center'});card.focus({preventScroll:true})}
         detailView(x);
+        if(currentModal?.panel===detailDlg&&card)returnFocus=card;
       }else if(scroll)$('projects').scrollIntoView({behavior:'instant'});
     });
     return;

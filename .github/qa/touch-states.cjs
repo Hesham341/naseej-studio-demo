@@ -110,6 +110,10 @@ async function mobile(browser, name, options) {
       assert.equal(await $('#designThumb').count(),0);
     });
     await check(name+' swatches finishes saved selection and repeat tap',async()=>{
+      await tap('[data-quote-finish="gloss"]');
+      assert.equal(await $('[data-quote-finish="gloss"]').getAttribute('aria-disabled'),'true');
+      assert(await $('#quoteFinishHint').evaluate(e=>e.classList.contains('hint-attention')),'disabled finish tap should animate its guidance');
+      await noRing('[data-quote-finish="gloss"]');
       await tap('[data-wood="1"]');await pressed($('[data-wood="1"]'));await noRing('[data-wood="1"]');
       await tap('#finishes [data-finish="satin"]');await pressed($('#finishes [data-finish="satin"]'));await noRing('#finishes [data-finish="satin"]');
       await tap('#materialQuote');assert.equal(await $('#materialQuote').getAttribute('data-saved'),'true');

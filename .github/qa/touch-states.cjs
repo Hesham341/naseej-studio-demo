@@ -49,6 +49,9 @@ async function mobile(browser, name, options) {
     await $(s).first().tap();
     await wait(page,100);
     assert.equal(await $('html').getAttribute('data-touch-pointer'),'');
+    // Chromium can keep its native :active for ~150ms after touchend.
+    // Bound the release check, then assert that no pressed control remains.
+    await page.waitForFunction(()=>!document.querySelector('button:active,a:active,summary:active'),null,{timeout:350});
     assert.equal(await $('button:active,a:active,summary:active').count(),0,'pressed state persisted after '+s);
   };
   const noRing=async s=>assert.equal(await style($(s).first(),'outlineStyle'),'none',s+' touch focus ring');
@@ -170,7 +173,8 @@ async function mobile(browser, name, options) {
       await draftPage.close();
       await tap('#form button[type=submit]');await $('#result').waitFor({state:'visible'});await noRing('#closeRequest');
       assert((await $('#message').inputValue()).length>10);assert(!/المحافظة|Governorate|Project location/i.test(await $('#message').inputValue()));
-      assert.match(await $('#wa').getAttribute('href'),/wa\.me|whatsapp\.com/);
+      assert.equal(await $('#wa').getAttribute('href'),null);
+      assert.equal(await $('#wa').getAttribute('type'),'button');
       const original=await $('#message').inputValue();
       assert.equal(await style($('#message'),'fontSize'),'16px');
       await $('#message').fill(Array.from({length:35},(_,i)=>'QA line '+i+' — تجربة نص طويل').join('\n'));

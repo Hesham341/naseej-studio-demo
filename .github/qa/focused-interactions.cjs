@@ -7,8 +7,10 @@ async function run(browser,label,options){
   const page=await context.newPage();page.setDefaultTimeout(15000);
   const $=s=>page.locator(s),errors=[];page.on('pageerror',e=>errors.push(e.message));
   try{
-    await page.goto(base,{waitUntil:'load',timeout:30000});await $('.card-action').first().waitFor();
+    const goTab=async href=>{const link=$('#mobileNav a[href="'+href+'"]');if(await link.isVisible()){await link[options.hasTouch?'tap':'click']();await page.waitForTimeout(150)}};
+    await page.goto(base,{waitUntil:'load',timeout:30000});await goTab('#projects');await $('.card-action').first().waitFor();
     for(const locale of ['ar','en']){
+      await goTab('#projects');
       if(await $('html').getAttribute('lang')!==locale){await $('#lang').click();await page.waitForFunction(l=>document.documentElement.lang===l,locale);await page.waitForTimeout(400)}
       await $('.card-action').first().click();await $('#detail').waitFor();await page.waitForFunction(()=>document.querySelector('#detail img')?.naturalWidth>0);await page.waitForTimeout(650);
       const frame=$('#detail .detail-photo'),img=frame.locator('img');
@@ -23,6 +25,7 @@ async function run(browser,label,options){
       assert.equal(await $('#designChangeNotice .notice-ring').count(),1);
       console.log('FOCUSED PASS '+label+' '+locale+' point zoom and animated design removal');
     }
+    await goTab('#process');
     await page.evaluate(()=>{refreshJourney();document.querySelector('#process').scrollIntoView({behavior:'instant'})});
     const markers=$('#steps .step-num');await page.waitForFunction(()=>[...document.querySelectorAll('#steps .step-num')].some(e=>e.getAnimations().some(a=>a.playState==='running')));
     const checks=await markers.evaluateAll(es=>es.map(e=>({transform:getComputedStyle(e).transform,frames:e.getAnimations().flatMap(a=>a.effect.getKeyframes())})));
@@ -35,12 +38,14 @@ async function reloadCase(browser,label,options,kind){
   await context.route(/https?:\/\/([^/]+\.)?(clarity\.ms|sentry\.io|cloudflareinsights\.com|wa\.me|whatsapp\.com)(\/|$)/i,r=>r.abort());
   const page=await context.newPage();page.setDefaultTimeout(15000);
   try{
-    await page.goto(base,{waitUntil:'load',timeout:30000});await page.locator('.card-action').first().waitFor();
-    await page.evaluate(()=>{history.pushState(null,'','#projects');scrollTo({top:0,behavior:'instant'})});
-    if(kind!=='top')await page.locator('.card-action').first().scrollIntoViewIfNeeded();
+    const projectsUrl=new URL(base);projectsUrl.hash='projects';
+    await page.goto(projectsUrl.href,{waitUntil:'load',timeout:30000});await page.locator('.card-action').first().waitFor();
+    await page.evaluate(()=>{scrollTo({top:0,behavior:'instant'})});
+    const targetCard=page.locator('.card-action').nth(2);
+    if(kind!=='top')await targetCard.scrollIntoViewIfNeeded();
     let expected=await page.evaluate(()=>scrollY);
     if(kind==='modal'){
-      await page.locator('.card-action').first()[options.hasTouch?'tap':'click']();await page.locator('#detail').waitFor();
+      await targetCard[options.hasTouch?'tap':'click']();await page.locator('#detail').waitFor();
       expected=await page.evaluate(()=>-parseFloat(document.body.style.top));assert(Number.isFinite(expected)&&expected>100);
     }
     if(kind==='top')assert.equal(expected,0);else assert(expected>100);

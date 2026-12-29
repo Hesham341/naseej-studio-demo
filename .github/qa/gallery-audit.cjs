@@ -43,7 +43,7 @@ async function run(browser,label,options){
    await p.locator('#filters [data-filter]').first().waitFor();assert.equal(await p.locator('body.modal-open,#home[inert]').count(),0);assert.equal(await p.evaluate(()=>location.hash),'#projects');
    assert.equal(await p.locator('#filters [aria-pressed=true]').getAttribute('data-filter'),'all');
    await p.locator('#filters [data-filter="wardrobe"]')[options.hasTouch?'tap':'click']();
-   await p.locator('#cards [data-design="walk-in"]').scrollIntoViewIfNeeded();
+   await p.locator('#cards [data-design="blue-storage"]').scrollIntoViewIfNeeded();
    const scroll=await p.evaluate(()=>scrollY);assert(scroll>100);
    const ids=await p.locator('#cards [data-design]').evaluateAll(es=>es.map(e=>e.dataset.design));
    assert.deepEqual(ids,['walk-in','blue-storage']);
@@ -59,7 +59,7 @@ async function run(browser,label,options){
  }
  const p=await context.newPage();
  try{
-  await p.goto(base,{waitUntil:'domcontentloaded',timeout:30000});await p.locator('#filters [data-filter]').first().waitFor();
+  await p.goto(url('projects'),{waitUntil:'domcontentloaded',timeout:30000});await p.locator('#filters [data-filter]').first().waitFor();
   for(const locale of ['ar','en']){
    if(await p.locator('html').getAttribute('lang')!==locale){await p.locator('#lang').click();await p.waitForFunction(l=>document.documentElement.lang===l,locale)}
    for(const width of [320,360,393,430,480,481,768,1440]){
